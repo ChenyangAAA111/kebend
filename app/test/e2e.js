@@ -320,6 +320,29 @@ async function main() {
     assert.strictEqual(r.firstClipped, false, '滚到顶部时 00:00 刻度不应被裁切');
     assert.strictEqual(r.blockTop, '520px', '10:00 事项应定位在 520px，实际 ' + r.blockTop);
   });
+  await check('计划表：表头、全天行与滚动时间表七列严格对齐', async () => {
+    const r = await run(`
+      const box = el => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right }; };
+      const head = Array.from(document.querySelectorAll('.wkv-head .c'));
+      const all = Array.from(document.querySelectorAll('.wkv-allday .c'));
+      const cols = Array.from(document.querySelectorAll('.wkv-col'));
+      const lab = document.querySelector('.wkv-allday .lab');
+      const hours = document.querySelector('.wkv-hours');
+      const body = document.querySelector('.wkv-body');
+      const sbw = body.offsetWidth - body.clientWidth;
+      const diffs = [];
+      for (let i = 0; i < 7; i++) {
+        const a = box(head[i + 1]), b = box(all[i]), c = box(cols[i]);
+        diffs.push(Number(Math.max(Math.abs(a.l - b.l), Math.abs(a.l - c.l), Math.abs(a.r - c.r)).toFixed(2)));
+      }
+      return { diffs, labW: Number(lab.getBoundingClientRect().width.toFixed(2)), hoursW: Number(hours.getBoundingClientRect().width.toFixed(2)), sbw, colCount: cols.length };
+    `);
+    assert.strictEqual(r.colCount, 7, '时间表应有 7 列');
+    assert.ok(r.sbw > 0, '时间表容器应存在纵向滚动条，实际宽度 ' + r.sbw);
+    const max = Math.max.apply(null, r.diffs);
+    assert.ok(max <= 1, '表头 / 全天行 / 时间表七列边界最大偏差应 ≤1px，实际 ' + JSON.stringify(r.diffs));
+    assert.ok(Math.abs(r.labW - r.hoursW) <= 1, '「全天」标签与时间刻度列宽应一致，实际 ' + r.labW + ' vs ' + r.hoursW);
+  });
   await check('计划表：改时间后时间块重新定位', async () => {
     const r = await run(`
       const t = KB.S.data.tasks.find(x => x.title === '晚自习');

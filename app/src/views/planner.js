@@ -17,7 +17,8 @@
         dragId: null,
         dragOverDate: null,
         weekDrag: null,
-        hourPx: 52
+        hourPx: 52,
+        sbw: 10
       };
     },
     computed: {
@@ -68,6 +69,11 @@
       var p = this.kb.S.params.date;
       if (p) { this.selected = p; this.cursor = p; }
       if (this.view === 'week') this.scrollToWorkHours();
+      this.measureSb();
+      window.addEventListener('resize', this.measureSb);
+    },
+    beforeUnmount: function () {
+      window.removeEventListener('resize', this.measureSb);
     },
     methods: {
       matchFilter: function (t) {
@@ -187,6 +193,13 @@
         window.addEventListener('mousemove', move);
         window.addEventListener('mouseup', up);
       },
+      measureSb: function () {
+        var el = this.$refs.wkvBody;
+        if (Array.isArray(el)) el = el[0];
+        if (!el) return;
+        var w = el.offsetWidth - el.clientWidth;
+        if (w >= 0 && w !== this.sbw) this.sbw = w;
+      },
       scrollToWorkHours: function () {
         var self = this;
         this.$nextTick(function () {
@@ -194,8 +207,10 @@
           if (Array.isArray(el)) el = el[0];
           if (!el) return;
           el.scrollTop = Math.max(0, 7 * self.hourPx - 8);
+          self.measureSb();
         });
-      },      allDayOf: function (date) {
+      },
+      allDayOf: function (date) {
         return this.tasksOf(date).filter(function (t) { return !t.startTime; });
       },
       timedOf: function (date) {
@@ -296,14 +311,14 @@
 
           <!-- 周视图 -->
           <div v-else class="wkv">
-            <div class="wkv-head">
+            <div class="wkv-head" :style="{ paddingRight: sbw + 'px' }">
               <div class="c"></div>
               <div v-for="(d, i) in weekDates" :key="d" class="c" :class="{ today: d === todayStr }">
                 <div class="d">周{{ weekLabels[i] }}</div>
                 <div class="n">{{ dayNum(d) }}</div>
               </div>
             </div>
-            <div class="wkv-allday">
+            <div class="wkv-allday" :style="{ paddingRight: sbw + 'px' }">
               <div class="lab">全天</div>
               <div v-for="d in weekDates" :key="'a' + d" class="c">
                 <button v-for="t in allDayOf(d)" :key="t.id" class="chip-task"
