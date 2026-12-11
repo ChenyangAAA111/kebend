@@ -423,6 +423,21 @@ async function main() {
     assert.ok(r.memo.indexOf('还没有备忘录') >= 0, '备忘录空状态');
   });
 
+  await check('J01 项目根目录有快捷方式，且指向存在的程序', async () => {
+    const root = path.join(__dirname, '..', '..');
+    const lnk = path.join(root, '启动课业本.lnk');
+    assert.ok(fs.existsSync(lnk), '根目录应存在 启动课业本.lnk');
+    const { execFileSync } = require('child_process');
+    const tmp = path.join(os.tmpdir(), 'lnk-target-' + Date.now() + '.txt');
+    const psScript = '$s=(New-Object -ComObject WScript.Shell).CreateShortcut(' + JSON.stringify(lnk) + '); Set-Content -LiteralPath ' + JSON.stringify(tmp) + ' -Value @($s.TargetPath, $s.WorkingDirectory) -Encoding UTF8';
+    execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', psScript]);
+    const target = fs.readFileSync(tmp, 'utf8').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    fs.unlinkSync(tmp);
+    assert.ok(target.length >= 2, '快捷方式应解析出目标与工作目录');
+    assert.ok(fs.existsSync(target[0]), '快捷方式目标应真实存在：' + target[0]);
+    assert.strictEqual(path.basename(target[0]), '课业本.exe', '目标应为课业本.exe，实际 ' + target[0]);
+    assert.strictEqual(fs.existsSync(path.join(target[1], 'resources', 'app.asar')), true, '工作目录应为程序目录');
+  });
   await check('全程无页面 JS 报错与 Vue 警告', async () => {
     assert.deepStrictEqual(consoleErrors, []);
   });
