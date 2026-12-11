@@ -1,0 +1,64 @@
+/* ==========================================================
+   设计令牌：纸张质感的浅色为主，墨绿作强调，赭黄作提醒
+   ========================================================== */
+:root {
+  --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --serif: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, "Courier New", monospace;
+
+  --bg: #F4F2EC;
+  --surface: #FCFBF7;
+  --surface-2: #EFECE3;
+  --surface-3: #E7E3D7;
+  --line: #E1DCCF;
+  --line-strong: #CEC8B8;
+  --ink: #1B211F;
+  --ink-2: #3B453F;
+  --muted: #6C7772;
+  --accent: #2F6B57;
+  --accent-hover: #245545;
+  --accent-soft: #E6EFEA;
+  --saffron: #B07A20;
+  --saffron-soft: #F6EEDD;
+  --danger: #B4463C;
+  --danger-soft: #F7E7E4;
+  --on-accent: #FFFFFF;
+  --shadow-1: 0 1px 2px rgba(27, 33, 31, .05);
+  --shadow-2: 0 8px 24px rgba(27, 33, 31, .10);
+  --shadow-3: 0 24px 60px rgba(27, 33, 31, .20);
+
+  --r-xs: 2px;
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 14px;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px;
+  --s6: 24px; --s7: 32px; --s8: 40px; --s9: 56px;
+
+  --rail-w: 220px;
+  --topbar-h: 56px;
+  --hour: 52px;
+}
+
+html[data-theme="dark"] {
+  --bg: #14171A;
+  --surface: #1A1F22;
+  --surface-2: #21272B;
+  --surface-3: #2A3136;
+  --line: #2A3237;
+  --line-strong: #3B444A;
+  --ink: #E7E4DB;
+  --ink-2: #C3C9C3;
+  --muted: #8D9993;
+  --accent: #6DBF9C;
+  --accent-hover: #8ACFB2;
+  --accent-soft: #1E2B26;
+  --saffron: #D3A050;
+  --saffron-soft: #2C2519;
+  --danger: #E0705F;
+  --danger-soft: #2E1F1D;
+  --on-accent: #0E1512;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, .38);
+  --shadow-3: 0 24px 60px rgba(0, 0, 0, .55);
+}

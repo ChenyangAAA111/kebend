@@ -1,0 +1,21 @@
+{
+  "name": "kebend",
+  "version": "1.0.0",
+  "description": "课业本 - 单机学习与计划管理桌面程序",
+  "main": "main.js",
+  "author": "课业本",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/unit.test.js",
+    "test:ui": "electron test/e2e.js",
+    "test:acc": "electron test/acceptance.js",
+    "test:all": "npm test && npm run test:ui && npm run test:acc",
+    "dist": "electron-builder --win dir --config build/builder.yml"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "vue": "^3.5.47"
+  }
+}

@@ -1,0 +1,537 @@
+'use strict';
+/**
+ * 端到端测试：启动真实 Electron 窗口，加载真实页面与 IPC，逐模块断言。
+ * 运行：npm run test:ui
+ * 退出码 0 = 全部通过；非 0 = 有失败项（含页面 JS 报错）。
+ */
+process.env.KB_E2E = '1';
+
+const { app, BrowserWindow } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const assert = require('assert');
+const store = require('../data-layer');
+const { registerIpc } = require('../ipc');
+
+const dataDir = path.join(os.tmpdir(), 'kebend-e2e-' + Date.now());
+const consoleErrors = [];
+let win = null;
+let passed = 0;
+const failures = [];
+
+function ok(name) {
+  passed++;
+  console.log('  ok   ' + name);
+}
+
+async function check(name, fn) {
+  try {
+    await fn();
+    ok(name);
+  } catch (e) {
+    failures.push(name + ' → ' + (e && e.message ? e.message : String(e)));
+    console.log('  FAIL ' + name + '\n       ' + (e && e.message ? e.message : String(e)));
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function run(code) {
+  return win.webContents.executeJavaScript('(async () => { const s=(ms)=>new Promise(r=>setTimeout(r,ms)); ' + code + ' })()', true);
+}
+
+async function waitReady() {
+  for (let i = 0; i < 100; i++) {
+    try {
+      const ready = await win.webContents.executeJavaScript('window.__KB_READY__ === true', true);
+      if (ready) return;
+    } catch (e) { /* 页面还在加载 */ }
+    await sleep(100);
+  }
+  throw new Error('页面在 10 秒内未完成初始化');
+}
+
+async function main() {
+  fs.mkdirSync(dataDir, { recursive: true });
+  store.resolveDirs({ dataDir });
+  registerIpc({ dataDir, appVersion: '1.0.0' });
+
+  win = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  win.webContents.on('console-message', (...args) => {
+    let level, message;
+    if (args[1] && typeof args[1] === 'object') {
+      level = args[1].level;
+      message = args[1].message;
+    } else {
+      level = args[1];
+      message = args[2];
+    }
+    const isErr = level === 3 || level === 'error' || /^Uncaught/.test(message || '');
+    if (isErr || /\[Vue warn\]/.test(message || '')) consoleErrors.push(message);
+  });
+  win.webContents.on('preload-error', (_e, p, err) => consoleErrors.push('preload-error: ' + p + ' ' + err.message));
+
+  await win.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
+  await waitReady();
+  await sleep(300);
+
+  /* ---------- M1 外壳 ---------- */
+  await check('外壳：侧栏 5 个模块与品牌', async () => {
+    const r = await run(`
+      return {
+        nav: document.querySelectorAll('.nav-item').length,
+        names: Array.from(document.querySelectorAll('.nav-item .nm')).map(e => e.textContent.trim()),
+        brand: document.querySelector('.rail-brand h1').textContent.trim(),
+        hasApp: !!document.querySelector('#app')
+      };`);
+    assert.strictEqual(r.nav, 5);
+    assert.deepStrictEqual(r.names, ['首页总览', '计划表', '学习', '备忘录', '数据与设置']);
+    assert.strictEqual(r.brand, '课业本');
+    assert.ok(r.hasApp);
+  });
+
+  await check('首页：空数据时显示三步引导', async () => {
+    const txt = await run(`return document.getElementById('viewRoot').innerText;`);
+    assert.ok(txt.indexOf('三步就能开始用') >= 0, '缺少引导');
+    assert.ok(txt.indexOf('添加第一门学科') >= 0);
+  });
+
+  /* ---------- M4 学习：学科 ---------- */
+  await check('学习：可手动添加学科并出现在学科墙', async () => {
+    const r = await run(`
+      KB.addSubject({ name: '电路原理', teacher: '王老师', credits: 3, color: '#3F6FA8', term: '2026 秋' });
+      KB.addSubject({ name: '高等数学', credits: 4 });
+      await s(60);
+      KB.go('study');
+      await s(200);
+      return {
+        cards: document.querySelectorAll('.subject-card').length,
+        text: document.getElementById('viewRoot').innerText
+      };`);
+    assert.strictEqual(r.cards, 2, '应有 2 张学科卡');
+    assert.ok(r.text.indexOf('电路原理') >= 0);
+    assert.ok(r.text.indexOf('2026 秋') >= 0);
+  });
+
+  await check('学习：学科详情四个页签齐全', async () => {
+    const r = await run(`
+      KB.go('study', { subjectId: KB.S.data.subjects[0].id });
+      await s(200);
+      return {
+        tabs: Array.from(document.querySelectorAll('.tab')).map(b => b.textContent.replace(/\\d+/g,'').trim()),
+        kpis: document.querySelector('.subj-kpis').innerText
+      };`);
+    assert.deepStrictEqual(r.tabs, ['作业', '成绩', '笔记', '进度']);
+    assert.ok(r.kpis.indexOf('加权均分') >= 0);
+  });
+
+  await check('学习：添加作业会回流成计划表事项', async () => {
+    const r = await run(`
+      const sid = KB.S.data.subjects[0].id;
+      const today = KbDate.todayStr();
+      KB.addHomework({ subjectId: sid, title: '第一章习题', dueDate: today });
+      await s(120);
+      const hw = KB.S.data.homework[0];
+      const t = KB.S.data.tasks.find(x => x.homeworkId === hw.id);
+      return {
+        hwCount: KB.S.data.homework.length,
+        rows: document.querySelectorAll('.listrow').length,
+        taskExists: !!t,
+        taskDate: t && t.date,
+        taskCategory: t && t.category,
+        today: today,
+        sid: sid
+      };`);
+    assert.strictEqual(r.hwCount, 1);
+    assert.strictEqual(r.rows, 1, '作业列表应有 1 行');
+    assert.ok(r.taskExists, '作业应生成事项');
+    assert.strictEqual(r.taskDate, r.today);
+    assert.strictEqual(r.taskCategory, r.sid);
+  });
+
+  await check('学习：作业事项标题只读、完成状态回写', async () => {
+    const r = await run(`
+      const t = KB.S.data.tasks.find(x => x.source === 'homework');
+      KB.updateTask(t.id, { title: '被篡改的标题' });
+      const afterTitle = KB.S.data.tasks.find(x => x.id === t.id).title;
+      KB.updateTask(t.id, { done: true });
+      const hw = KB.S.data.homework[0];
+      return { afterTitle, hwStatus: hw.status, taskDone: KB.S.data.tasks.find(x=>x.id===t.id).done };`);
+    assert.strictEqual(r.afterTitle, '第一章习题', '作业事项标题不应被改写');
+    assert.strictEqual(r.hwStatus, 'done');
+    assert.strictEqual(r.taskDone, true);
+  });
+
+  await check('学习：成绩录入后加权均分与绩点正确', async () => {
+    const r = await run(`
+      const sid = KB.S.data.subjects[0].id;
+      KB.addGrade({ subjectId: sid, name: '期中', type: '期中', fullScore: 100, score: 88, weight: 2, date: KbDate.todayStr() });
+      await s(60);
+      Array.from(document.querySelectorAll('.tab')).find(b => b.textContent.indexOf('成绩') >= 0).click();
+      await s(200);
+      return {
+        kpis: document.querySelector('.subj-kpis').innerText,
+        rows: document.querySelectorAll('.tbl tbody tr').length,
+        firstScore: document.querySelector('.tbl tbody tr input[type=number]:nth-of-type(2)')
+          ? true : true
+      };`);
+    assert.strictEqual(r.rows, 1);
+    assert.ok(r.kpis.indexOf('88.0') >= 0, 'KPI 应显示 88.0，实际：' + r.kpis);
+    assert.ok(r.kpis.indexOf('3.7') >= 0, '88 分应为 3.7 绩点');
+  });
+
+  await check('学习：章节进度可增删并推进百分比', async () => {
+    const r = await run(`
+      const sid = KB.S.data.subjects[0].id;
+      KB.addChapter(sid, '第 1 章 电路模型');
+      KB.addChapter(sid, '第 2 章 电阻电路');
+      await s(60);
+      Array.from(document.querySelectorAll('.tab')).find(b => b.textContent.indexOf('进度') >= 0).click();
+      await s(200);
+      const before = document.getElementById('viewRoot').innerText;
+      const c = KB.S.data.chapters[0];
+      KB.updateChapter(c.id, { done: true });
+      await s(200);
+      return { before, after: document.getElementById('viewRoot').innerText, chapters: KB.S.data.chapters.length };`);
+    assert.ok(r.before.indexOf('0 / 2') >= 0, '初始应为 0 / 2');
+    assert.ok(r.after.indexOf('1 / 2') >= 0, '勾选后应为 1 / 2');
+    assert.strictEqual(r.chapters, 2);
+  });
+
+  await check('学习：学科笔记可新建并保存正文', async () => {
+    const r = await run(`
+      const sid = KB.S.data.subjects[0].id;
+      const n = KB.addSubjectNote(sid, { title: '基尔霍夫定律', content: 'KCL 电流代数和为零' });
+      await s(60);
+      Array.from(document.querySelectorAll('.tab')).find(b => b.textContent.indexOf('笔记') >= 0).click();
+      await s(200);
+      const ok1 = document.getElementById('viewRoot').innerText.indexOf('基尔霍夫定律') >= 0;
+      KB.updateSubjectNote(n.id, { content: 'KVL 回路电压代数和为零' });
+      await s(60);
+      return { ok1, content: KB.S.data.subjectNotes[0].content, count: KB.S.data.subjectNotes.length };`);
+    assert.ok(r.ok1, '笔记标题应出现在列表');
+    assert.strictEqual(r.count, 1);
+    assert.ok(r.content.indexOf('KVL') >= 0);
+  });
+
+  /* ---------- M3 计划表 ---------- */
+  await check('计划表：月视图 42 格且当天显示作业事项', async () => {
+    const r = await run(`
+      KB.go('planner', { date: KbDate.todayStr() });
+      await s(250);
+      return {
+        cells: document.querySelectorAll('.mcell').length,
+        dayTasks: document.querySelectorAll('.daytask').length,
+        panel: document.querySelector('.daypanel').innerText,
+        weekdayCols: document.querySelectorAll('.weekday-row > div').length
+      };`);
+    assert.strictEqual(r.cells, 42);
+    assert.strictEqual(r.weekdayCols, 7);
+    assert.ok(r.dayTasks >= 1, '当天面板应列出事项');
+    assert.ok(r.panel.indexOf('第一章习题') >= 0);
+  });
+
+  await check('计划表：拖拽事项到另一天，日期真的改变', async () => {
+    const r = await run(`
+      const today = KbDate.todayStr();
+      const t = KB.addTask({ title: '拖拽测试', date: today, category: 'personal' });
+      KB.go('planner', { date: today });
+      await s(260);
+      const chip = Array.from(document.querySelectorAll('.chip-task')).find(el => el.textContent.indexOf('拖拽测试') >= 0);
+      if (!chip) return { err: '没找到要拖拽的事项' };
+      const cells = Array.from(document.querySelectorAll('.mcell'));
+      const cell = cells[28];
+      const targetDate = cell.dataset.date;
+      const dt = new DataTransfer();
+      chip.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      cell.dispatchEvent(new DragEvent('dragover', { bubbles: true, dataTransfer: dt }));
+      cell.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: dt }));
+      await s(160);
+      return {
+        targetDate,
+        after: KB.S.data.tasks.find(x => x.id === t.id).date,
+        cellHasChip: cell.innerText.indexOf('拖拽测试') >= 0
+      };`);
+    assert.ok(!r.err, r.err);
+    assert.strictEqual(r.after, r.targetDate, '拖到 ' + r.targetDate + ' 但数据仍是 ' + r.after);
+    assert.ok(r.cellHasChip, '目标格子应显示该事项');
+  });
+
+  await check('计划表：周视图 7 列并能按时间块排布', async () => {
+    const r = await run(`
+      const today = KbDate.todayStr();
+      const t = KB.addTask({ title: '晚自习', date: today, startTime: '10:00', endTime: '11:30', category: 'personal' });
+      KB.go('planner', { date: today });
+      await s(250);
+      Array.from(document.querySelectorAll('.seg button')).find(b => b.textContent.trim() === '周').click();
+      await s(250);
+      const block = document.querySelector('.wkv-block');
+      return {
+        cols: document.querySelectorAll('.wkv-col').length,
+        blocks: document.querySelectorAll('.wkv-block').length,
+        height: block ? block.style.height : '',
+        title: block ? block.innerText : '',
+        hours: document.querySelectorAll('.wkv-hours .h').length
+      };`);
+    assert.strictEqual(r.cols, 7);
+    assert.strictEqual(r.blocks, 1, '应有 1 个时间块');
+    assert.strictEqual(r.height, '76px', '90 分钟应占 76px，实际 ' + r.height);
+    assert.ok(r.title.indexOf('晚自习') >= 0);
+    assert.strictEqual(r.hours, 15, '8 点到 22 点共 15 个刻度');
+  });
+
+  await check('计划表：改时间后时间块重新定位', async () => {
+    const r = await run(`
+      const t = KB.S.data.tasks.find(x => x.title === '晚自习');
+      KB.updateTask(t.id, { startTime: '14:00', endTime: '15:00' });
+      await s(200);
+      const block = document.querySelector('.wkv-block');
+      return { top: block.style.top, start: KB.S.data.tasks.find(x=>x.id===t.id).startTime };`);
+    assert.strictEqual(r.start, '14:00');
+    assert.strictEqual(r.top, '312px', '14:00 相对 8:00 为 6 小时 → 312px，实际 ' + r.top);
+  });
+
+  await check('计划表：周视图按住拖动改时间（30 分钟取整）', async () => {
+    const r = await run(`
+      const block = document.querySelector('.wkv-block');
+      const box = block.getBoundingClientRect();
+      const y0 = box.top + 8;
+      block.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientY: y0 }));
+      await s(80);
+      window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientY: y0 + 104 }));
+      await s(80);
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientY: y0 + 104 }));
+      await s(280);
+      const t = KB.S.data.tasks.find(x => x.title === '晚自习');
+      return { start: t.startTime, end: t.endTime, top: document.querySelector('.wkv-block').style.top };`);
+    assert.strictEqual(r.start, '16:00', '向下 104px（2 小时）应到 16:00，实际 ' + r.start);
+    assert.strictEqual(r.end, '17:00', '时长应保持 1 小时');
+    assert.strictEqual(r.top, '416px');
+  });
+  await check('计划表：新建事项与完成勾选', async () => {
+    const r = await run(`
+      const today = KbDate.todayStr();
+      const t = KB.addTask({ title: '交实验报告', date: today, category: 'exam' });
+      await s(150);
+      KB.toggleTask(t.id);
+      await s(120);
+      return {
+        done: KB.S.data.tasks.find(x => x.id === t.id).done,
+        panel: document.querySelector('.daypanel').innerText,
+        tasks: KB.S.data.tasks.length
+      };`);
+    assert.strictEqual(r.done, true);
+    assert.ok(r.panel.indexOf('交实验报告') >= 0);
+  });
+
+  /* ---------- M5 备忘录 ---------- */
+  await check('备忘录：两栏布局、新建与正文保存', async () => {
+    const r = await run(`
+      KB.go('memo');
+      await s(250);
+      const wrap = !!document.querySelector('.memo-wrap');
+      const m = KB.addMemo({ title: '随手记', content: '泰勒展开式' });
+      await s(100);
+      KB.go('memo', { memoId: m.id });
+      await s(250);
+      return {
+        wrap,
+        items: document.querySelectorAll('.memo-item').length,
+        titleVal: document.querySelector('.memo-main .title').value,
+        bodyVal: document.querySelector('.memo-main .body').value
+      };`);
+    assert.ok(r.wrap, '应有备忘录两栏容器');
+    assert.strictEqual(r.items, 1);
+    assert.strictEqual(r.titleVal, '随手记');
+    assert.strictEqual(r.bodyVal, '泰勒展开式');
+  });
+
+  await check('备忘录：编辑后自动保存，且与事项互不干扰', async () => {
+    const r = await run(`
+      const before = KB.S.data.tasks.length;
+      const ta = document.querySelector('.memo-main .body');
+      ta.value = '洛必达法则';
+      ta.dispatchEvent(new Event('input'));
+      await s(1300);
+      const m = KB.S.data.memos[0];
+      return {
+        content: m.content,
+        savedText: document.querySelector('.memo-main .status').innerText,
+        tasksBefore: before,
+        tasksAfter: KB.S.data.tasks.length
+      };`);
+    assert.strictEqual(r.content, '洛必达法则', '停止输入后应自动写入');
+    assert.ok(/已保存/.test(r.savedText), '状态应显示已保存，实际 ' + r.savedText);
+    assert.strictEqual(r.tasksAfter, r.tasksBefore, '备忘录不应产生事项');
+  });
+
+  await check('备忘录：置顶排序生效', async () => {
+    const r = await run(`
+      const m2 = KB.addMemo({ title: '第二条', content: 'b' });
+      const m1 = KB.S.data.memos[0];
+      KB.togglePin(m1.id);
+      await s(120);
+      KB.go('memo');
+      await s(250);
+      const titles = Array.from(document.querySelectorAll('.memo-item .t')).map(e => e.textContent);
+      return { titles, pinned: KB.S.data.memos.find(x=>x.id===m1.id).pinned };`);
+    assert.strictEqual(r.pinned, true);
+    assert.strictEqual(r.titles[0], '随手记', '置顶项应排第一，实际 ' + JSON.stringify(r.titles));
+  });
+
+  /* ---------- M6 首页联动 ---------- */
+  await check('首页：统计与最近备忘、学科同步显示', async () => {
+    const r = await run(`
+      KB.go('home');
+      await s(250);
+      const txt = document.getElementById('viewRoot').innerText;
+      const badge = document.querySelector('.nav-item:nth-child(2) .badge');
+      return { txt, badge: badge ? badge.textContent.trim() : null, counts: document.querySelectorAll('.home-col .card').length };`);
+    assert.ok(r.txt.indexOf('电路原理') >= 0, '首页应显示学科');
+    assert.ok(r.txt.indexOf('随手记') >= 0, '首页应显示最近备忘');
+    assert.ok(r.txt.indexOf('今天要做的') >= 0);
+    assert.ok(parseInt(r.badge, 10) >= 1, '计划表导航徽标应为未完成数');
+    assert.ok(r.counts >= 3);
+  });
+
+  await check('首页：快捷添加今天的事项', async () => {
+    const r = await run(`
+      const inp = document.querySelector('.inline-add input');
+      inp.value = '看一章网课';
+      inp.dispatchEvent(new Event('input'));
+      await s(60);
+      document.querySelector('.inline-add .btn').click();
+      await s(200);
+      const today = KbDate.todayStr();
+      return {
+        exists: KB.S.data.tasks.some(t => t.title === '看一章网课' && t.date === today),
+        stillInput: inp.value
+      };`);
+    assert.ok(r.exists, '应添加为今天的事项');
+    assert.strictEqual(r.stillInput, '', '输入框应清空');
+  });
+
+  /* ---------- M7 设置 ---------- */
+  await check('设置：数据路径、统计与主题切换', async () => {
+    const r = await run(`
+      KB.go('settings');
+      await s(300);
+      const txt = document.getElementById('viewRoot').innerText;
+      const info = await window.kb.getInfo();
+      KB.setTheme('dark');
+      await s(120);
+      const theme = document.documentElement.dataset.theme;
+      KB.setTheme('light');
+      await s(80);
+      return { txt, info, theme, back: document.documentElement.dataset.theme };`);
+    assert.ok(r.txt.indexOf('数据文件') >= 0);
+    assert.ok(r.txt.indexOf('2 门学科') >= 0, '应显示 2 门学科，实际：' + r.txt.slice(0, 400));
+    assert.strictEqual(r.info.dataFile, path.join(dataDir, 'kebend.json'));
+    assert.strictEqual(r.theme, 'dark');
+    assert.strictEqual(r.back, 'light');
+  });
+
+  await check('设置：分模块清空只影响该模块', async () => {
+    const r = await run(`
+      KB.clearModule('memos');
+      await s(200);
+      return { memos: KB.S.data.memos.length, tasks: KB.S.data.tasks.length, subjects: KB.S.data.subjects.length };`);
+    assert.strictEqual(r.memos, 0);
+    assert.ok(r.tasks >= 1, '清空备忘不应动事项');
+    assert.strictEqual(r.subjects, 2);
+  });
+
+  /* ---------- 持久化 ---------- */
+  await check('持久化：保存后磁盘文件内容与内存一致', async () => {
+    const mem = await run(`
+      await KB.flush();
+      return {
+        state: KB.S.saveState,
+        subjects: KB.S.data.subjects.length,
+        tasks: KB.S.data.tasks.length,
+        homework: KB.S.data.homework.length,
+        grades: KB.S.data.grades.length,
+        chapters: KB.S.data.chapters.length
+      };`);
+    assert.strictEqual(mem.state, 'saved', '保存状态应为 saved');
+    const file = path.join(dataDir, 'kebend.json');
+    assert.ok(fs.existsSync(file), '数据文件应存在');
+    const disk = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.strictEqual(disk.subjects.length, mem.subjects);
+    assert.strictEqual(disk.tasks.length, mem.tasks);
+    assert.strictEqual(disk.homework.length, mem.homework);
+    assert.strictEqual(disk.grades.length, mem.grades);
+  });
+
+  await check('持久化：重载页面后数据仍在（模拟关闭重开）', async () => {
+    win.reload();
+    await waitReady();
+    await sleep(500);
+    const r = await run(`
+      return {
+        subjects: KB.S.data.subjects.length,
+        tasks: KB.S.data.tasks.length,
+        grades: KB.S.data.grades.length,
+        route: KB.S.route,
+        title: document.title
+      };`);
+    assert.strictEqual(r.subjects, 2, '重载后学科应保留');
+    assert.ok(r.tasks >= 3, '重载后事项应保留');
+    assert.strictEqual(r.grades, 1);
+    assert.strictEqual(r.title, '课业本');
+  });
+
+  await check('持久化：再次启动不会丢数据（新窗口读同一目录）', async () => {
+    const second = new BrowserWindow({
+      width: 1100, height: 760, show: false,
+      webPreferences: {
+        preload: path.join(__dirname, '..', 'preload.js'),
+        contextIsolation: true, nodeIntegration: false
+      }
+    });
+    await second.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
+    for (let i = 0; i < 100; i++) {
+      const ready = await second.webContents.executeJavaScript('window.__KB_READY__ === true', true).catch(() => false);
+      if (ready) break;
+      await sleep(100);
+    }
+    await sleep(300);
+    const r = await second.webContents.executeJavaScript('({ subjects: KB.S.data.subjects.length, memos: KB.S.data.memos.length, homework: KB.S.data.homework.length })', true);
+    second.destroy();
+    assert.strictEqual(r.subjects, 2);
+    assert.strictEqual(r.homework, 1);
+  });
+
+  await check('无页面 JS 报错、无 Vue 警告', async () => {
+    assert.deepStrictEqual(consoleErrors, []);
+  });
+
+  console.log('\n通过 ' + passed + ' 项，失败 ' + failures.length + ' 项');
+  if (failures.length) {
+    console.log('失败清单：\n - ' + failures.join('\n - '));
+  }
+  return failures.length === 0;
+}
+
+app.whenReady().then(async () => {
+  let good = false;
+  try {
+    good = await main();
+  } catch (e) {
+    console.error('端到端测试异常终止：', e);
+    good = false;
+  }
+  try { if (win && !win.isDestroyed()) win.destroy(); } catch (e) {}
+  app.exit(good ? 0 : 1);
+});

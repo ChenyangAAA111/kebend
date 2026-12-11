@@ -1,0 +1,29 @@
+appId: com.kebend.study
+productName: 课业本
+copyright: 课业本
+directories:
+  output: ../dist
+electronDist: node_modules/electron/dist   # 直接复用本地 Electron，免去重复下载
+npmRebuild: false
+files:
+  - main.js
+  - ipc.js
+  - preload.js
+  - data-layer.js
+  - package.json
+  - "src/**/*"
+  - "!src/vendor/*.map"
+asar: true
+compression: normal
+win:
+  target:
+    - target: dir
+      arch:
+        - x64
+  icon: icon.ico
+  requestedExecutionLevel: asInvoker
+fileAssociations: []
+artifactName: 课业本-${version}-${arch}.${ext}
+extraMetadata:
+  name: kebend
+  description: 课业本 - 单机学习与计划管理桌面程序

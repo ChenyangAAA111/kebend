@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:;">
+<title>课业本</title>
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/components.css">
+</head>
+<body>
+<div id="app" v-cloak>
+  <!-- 侧栏 -->
+  <aside class="rail">
+    <div class="rail-brand">
+      <h1>课业本</h1>
+      <div class="path" :title="dataPath" @click="openFolder">{{ shortPath }}</div>
+    </div>
+    <nav class="rail-nav" aria-label="模块导航">
+      <button v-for="m in navItems" :key="m.id" class="nav-item"
+              :aria-current="route === m.id ? 'page' : null"
+              @click="go(m.id)">
+        <span class="no">{{ m.no }}</span>
+        <span class="nm">{{ m.name }}</span>
+        <span class="badge" v-if="m.badge !== null && m.badge !== undefined">{{ m.badge }}</span>
+      </button>
+    </nav>
+    <div class="rail-foot">
+      <button class="iconbtn" @click="cycleTheme" :title="'切换主题（当前：' + themeName + '）'" aria-label="切换主题">
+        <svg v-if="resolvedTheme === 'light'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"></path>
+        </svg>
+        <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8z"></path>
+        </svg>
+      </button>
+      <span class="theme-label">{{ themeName }}</span>
+    </div>
+  </aside>
+
+  <!-- 主区 -->
+  <div class="main">
+    <header class="topbar">
+      <div class="tb-crumb">
+        <b>{{ currentTitle }}</b>
+        <span class="sep" v-if="crumbExtra">/</span>
+        <span v-if="crumbExtra">{{ crumbExtra }}</span>
+      </div>
+      <div class="tb-right">
+        <button class="searchbtn" @click="openSearch" title="全局搜索">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path>
+          </svg>
+          搜索 <kbd>Ctrl K</kbd>
+        </button>
+        <button class="savedot" :data-state="saveState" @click="onSaveClick"
+                :title="saveState === 'error' ? (saveError || '保存失败，点击重试') : '点击立即保存（Ctrl+S）'">
+          <span class="dot"></span>
+          <span>{{ saveLabel }}</span>
+        </button>
+        <button class="btn btn-primary btn-sm" @click="openNew">＋ 新建</button>
+      </div>
+    </header>
+
+    <main class="view" id="viewRoot">
+      <div class="view-inner">
+        <home-view v-if="route === 'home'"></home-view>
+        <planner-view v-if="route === 'planner'"></planner-view>
+        <study-view v-if="route === 'study' && !params.subjectId"></study-view>
+        <study-detail v-if="route === 'study' && params.subjectId"></study-detail>
+        <memo-view v-if="route === 'memo'"></memo-view>
+        <settings-view v-if="route === 'settings'"></settings-view>
+      </div>
+    </main>
+  </div>
+
+  <toast-stack></toast-stack>
+  <confirm-box></confirm-box>
+  <search-panel v-if="search.open"></search-panel>
+  <new-panel v-if="newPanel.open"></new-panel>
+  <task-editor v-if="taskEditor.open"></task-editor>
+</div>
+
+<script src="vendor/vue.global.prod.js"></script>
+<script src="core/register.js"></script>
+<script src="core/date.js"></script>
+<script src="core/calc.js"></script>
+<script src="core/id.js"></script>
+<script src="core/schema.js"></script>
+<script src="store.js"></script>
+<script src="components/ui.js"></script>
+<script src="views/home.js"></script>
+<script src="views/planner.js"></script>
+<script src="views/study.js"></script>
+<script src="views/memo.js"></script>
+<script src="views/settings.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
