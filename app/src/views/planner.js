@@ -50,11 +50,12 @@
       },
       hours: function () {
         var out = [];
-        for (var h = 8; h <= 22; h++) out.push(h);
+        for (var h = 0; h <= 23; h++) out.push(h);
         return out;
       }
     },
     watch: {
+      view: function (v) { if (v === 'week') this.scrollToWorkHours(); },
       'kb.S.params.date': function (v) {
         if (v) { this.selected = v; this.cursor = v; }
       },
@@ -66,6 +67,7 @@
     mounted: function () {
       var p = this.kb.S.params.date;
       if (p) { this.selected = p; this.cursor = p; }
+      if (this.view === 'week') this.scrollToWorkHours();
     },
     methods: {
       matchFilter: function (t) {
@@ -142,10 +144,10 @@
       },
       /* ---- 周视图拖拽改时间 ---- */
       weekStyle: function (t) {
-        var start = D.minutes(t.startTime) || 480;
+        var start = t.startTime ? D.minutes(t.startTime) : 480;
         var end = t.endTime ? D.minutes(t.endTime) : start + 60;
         var dur = Math.max(30, end - start);
-        var top = ((start - 480) / 60) * this.hourPx;
+        var top = (start / 60) * this.hourPx;
         var h = (dur / 60) * this.hourPx - 2;
         var dragging = this.weekDrag && this.weekDrag.id === t.id;
         return {
@@ -159,7 +161,7 @@
         e.preventDefault();
         var self = this;
         var startY = e.clientY;
-        var origStart = D.minutes(t.startTime) || 480;
+        var origStart = t.startTime ? D.minutes(t.startTime) : 480;
         var origEnd = t.endTime ? D.minutes(t.endTime) : origStart + 60;
         this.weekDrag = { id: t.id, dy: 0 };
         function move(ev) {
@@ -185,7 +187,15 @@
         window.addEventListener('mousemove', move);
         window.addEventListener('mouseup', up);
       },
-      allDayOf: function (date) {
+      scrollToWorkHours: function () {
+        var self = this;
+        this.$nextTick(function () {
+          var el = self.$refs.wkvBody;
+          if (Array.isArray(el)) el = el[0];
+          if (!el) return;
+          el.scrollTop = Math.max(0, 7 * self.hourPx - 8);
+        });
+      },      allDayOf: function (date) {
         return this.tasksOf(date).filter(function (t) { return !t.startTime; });
       },
       timedOf: function (date) {
@@ -303,9 +313,9 @@
                 </button>
               </div>
             </div>
-            <div class="wkv-body">
+            <div class="wkv-body" ref="wkvBody">
               <div class="wkv-hours">
-                <div v-for="h in hours" :key="h" class="h" :style="{ top: ((h - 8) * hourPx) + 'px' }">{{ pad(h) }}:00</div>
+                <div v-for="h in hours" :key="h" class="h" :style="{ top: (h * hourPx) + 'px' }">{{ pad(h) }}:00</div>
               </div>
               <div v-for="d in weekDates" :key="'col' + d" class="wkv-col" :class="{ today: d === todayStr }" @dblclick="newTask(d)">
                 <div v-for="t in timedOf(d)" :key="t.id" class="wkv-block"

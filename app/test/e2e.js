@@ -288,9 +288,38 @@ async function main() {
     assert.strictEqual(r.blocks, 1, '应有 1 个时间块');
     assert.strictEqual(r.height, '76px', '90 分钟应占 76px，实际 ' + r.height);
     assert.ok(r.title.indexOf('晚自习') >= 0);
-    assert.strictEqual(r.hours, 15, '8 点到 22 点共 15 个刻度');
+    assert.strictEqual(r.hours, 24, '0 点到 23 点共 24 个刻度');
   });
 
+  await check('计划表：周视图覆盖完整一天，0 点以上能翻阅且刻度不被裁', async () => {
+    const r = await run(`
+      const body = document.querySelector('.wkv-body');
+      const labels = Array.from(document.querySelectorAll('.wkv-hours .h')).map(e => e.textContent.trim());
+      const autoTop = body.scrollTop;
+      body.scrollTop = 0;
+      await s(120);
+      const firstRect = document.querySelector('.wkv-hours .h').getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      const block = document.querySelector('.wkv-block');
+      return {
+        count: labels.length,
+        first: labels[0],
+        last: labels[labels.length - 1],
+        scrollH: body.scrollHeight,
+        clientH: body.clientHeight,
+        autoTop,
+        firstClipped: firstRect.top < bodyRect.top - 1,
+        blockTop: block ? block.style.top : ''
+      };`);
+    assert.strictEqual(r.count, 24, '应有 24 个整点刻度，实际 ' + r.count);
+    assert.strictEqual(r.first, '00:00', '第一个刻度应为 00:00');
+    assert.strictEqual(r.last, '23:00', '最后一个刻度应为 23:00');
+    assert.ok(r.scrollH >= 1240, '内容高度应覆盖 24 小时（≥1240px），实际 ' + r.scrollH);
+    assert.ok(r.clientH < r.scrollH, '应可在容器内上下翻阅');
+    assert.ok(r.autoTop > 300 && r.autoTop < 420, '打开周视图应自动定位到 7 点附近，实际 ' + r.autoTop);
+    assert.strictEqual(r.firstClipped, false, '滚到顶部时 00:00 刻度不应被裁切');
+    assert.strictEqual(r.blockTop, '520px', '10:00 事项应定位在 520px，实际 ' + r.blockTop);
+  });
   await check('计划表：改时间后时间块重新定位', async () => {
     const r = await run(`
       const t = KB.S.data.tasks.find(x => x.title === '晚自习');
@@ -299,7 +328,7 @@ async function main() {
       const block = document.querySelector('.wkv-block');
       return { top: block.style.top, start: KB.S.data.tasks.find(x=>x.id===t.id).startTime };`);
     assert.strictEqual(r.start, '14:00');
-    assert.strictEqual(r.top, '312px', '14:00 相对 8:00 为 6 小时 → 312px，实际 ' + r.top);
+    assert.strictEqual(r.top, '728px', '14:00 相对 0:00 为 14 小时 → 728px，实际 ' + r.top);
   });
 
   await check('计划表：周视图按住拖动改时间（30 分钟取整）', async () => {
@@ -317,7 +346,7 @@ async function main() {
       return { start: t.startTime, end: t.endTime, top: document.querySelector('.wkv-block').style.top };`);
     assert.strictEqual(r.start, '16:00', '向下 104px（2 小时）应到 16:00，实际 ' + r.start);
     assert.strictEqual(r.end, '17:00', '时长应保持 1 小时');
-    assert.strictEqual(r.top, '416px');
+    assert.strictEqual(r.top, '832px');
   });
   await check('计划表：新建事项与完成勾选', async () => {
     const r = await run(`

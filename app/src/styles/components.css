@@ -349,12 +349,18 @@
 .wkv-allday { display: grid; grid-template-columns: 52px repeat(7, 1fr); border-bottom: 1px solid var(--line); }
 .wkv-allday .lab { font-size: 10px; color: var(--muted); padding: 4px; text-align: right; }
 .wkv-allday .c { border-left: 1px solid var(--line); padding: 3px; min-height: 26px; }
-.wkv-body { display: grid; grid-template-columns: 52px repeat(7, 1fr); position: relative; height: calc(var(--hour) * 14); overflow-y: auto; }
+.wkv-body {
+  display: grid; grid-template-columns: 52px repeat(7, 1fr); position: relative;
+  height: clamp(300px, calc(100vh - 330px), calc(var(--hour) * 24));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.wkv-hours, .wkv-col { height: calc(var(--hour) * 24); }
 .wkv-hours { position: relative; }
 .wkv-hours .h {
   position: absolute; right: 4px; font-family: var(--mono); font-size: 9.5px;
   color: var(--muted); transform: translateY(-6px);
 }
+.wkv-hours .h:first-child { transform: none; }
 .wkv-col {
   position: relative; border-left: 1px solid var(--line);
   background-image: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--hour));
