@@ -87,7 +87,7 @@ async function main() {
   await sleep(300);
 
   /* ---------- M1 外壳 ---------- */
-  await check('外壳：侧栏 5 个模块与品牌', async () => {
+  await check('外壳：侧栏 6 个模块与品牌', async () => {
     const r = await run(`
       return {
         nav: document.querySelectorAll('.nav-item').length,
@@ -95,8 +95,8 @@ async function main() {
         brand: document.querySelector('.rail-brand h1').textContent.trim(),
         hasApp: !!document.querySelector('#app')
       };`);
-    assert.strictEqual(r.nav, 5);
-    assert.deepStrictEqual(r.names, ['首页总览', '计划表', '学习', '备忘录', '数据与设置']);
+    assert.strictEqual(r.nav, 6);
+    assert.deepStrictEqual(r.names, ['首页总览', '计划表', '学习', '备忘录', '修改日志', '数据与设置']);
     assert.strictEqual(r.brand, '课业本');
     assert.ok(r.hasApp);
   });
@@ -442,6 +442,142 @@ async function main() {
     assert.strictEqual(r.titles[0], '随手记', '置顶项应排第一，实际 ' + JSON.stringify(r.titles));
   });
 
+  /* ---------- M9 修改日志 ---------- */
+  await check('修改日志：导航可进入，空态有说明并可用 Ctrl+5', async () => {
+    const r = await run(`
+      KB.go('log');
+      await s(250);
+      const txt = document.getElementById('viewRoot').innerText;
+      const cur = document.querySelector('.nav-item[aria-current="page"] .nm');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', ctrlKey: true }));
+      await s(150);
+      const toMemos = KB.S.route;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '5', ctrlKey: true }));
+      await s(150);
+      return {
+        txt, current: cur ? cur.textContent.trim() : '',
+        toMemos, back: KB.S.route,
+        stats: Array.from(document.querySelectorAll('.log-stat .n')).map(e => e.textContent.trim())
+      };`);
+    assert.ok(r.txt.indexOf('记录你提出的问题') >= 0, '应有模块说明');
+    assert.ok(r.txt.indexOf('\u0060n') < 0, '页面不应出现转义残字');
+    assert.ok(r.txt.indexOf('还没有记录') >= 0, '空态应有说明');
+    assert.strictEqual(r.current, '修改日志');
+    assert.strictEqual(r.toMemos, 'memo', 'Ctrl+4 应切到备忘录');
+    assert.strictEqual(r.back, 'log', 'Ctrl+5 应切到修改日志');
+    assert.deepStrictEqual(r.stats, ['0', '0', '0']);
+  });
+
+  await check('修改日志：新建记录自动带上日期与时间，列表与导航徽标同步', async () => {
+    const r = await run(`
+      KB.go('log');
+      await s(200);
+      Array.from(document.querySelectorAll('.page-actions button')).find(b => b.textContent.indexOf('记录一个问题') >= 0).click();
+      await s(150);
+      const ta = document.querySelector('.log-form textarea');
+      ta.value = '周视图 8 点以上的时间轴显示不全';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      await s(60);
+      Array.from(document.querySelectorAll('.log-form button')).find(b => b.textContent.trim() === '添加记录').click();
+      await s(250);
+      const it = KB.S.data.issues[0] || {};
+      return {
+        n: KB.S.data.issues.length,
+        at: it.at, status: it.status, moduleId: it.module, text: it.text,
+        formClosed: !document.querySelector('.log-form'),
+        shown: document.getElementById('viewRoot').innerText,
+        badge: (document.querySelectorAll('.nav-item')[4].querySelector('.badge') || {}).textContent
+      };`);
+    const today = new Date();
+    const stamp = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    assert.strictEqual(r.n, 1);
+    assert.ok(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(r.at || ''), '时间应为 YYYY-MM-DD HH:mm，实际 ' + r.at);
+    assert.ok((r.at || '').startsWith(stamp), '默认时间应为今天，实际 ' + r.at);
+    assert.strictEqual(r.status, 'open');
+    assert.strictEqual(r.formClosed, true, '保存后表单应收起');
+    assert.ok(r.shown.indexOf('周视图 8 点以上的时间轴显示不全') >= 0);
+    assert.strictEqual(String(r.badge).trim(), '1', '导航应显示 1 条待修复');
+  });
+
+  await check('修改日志：可改成具体时间、按模块与状态筛选', async () => {
+    const r = await run(`
+      KB.go('log');
+      await s(200);
+      Array.from(document.querySelectorAll('.page-actions button')).find(b => b.textContent.indexOf('记录一个问题') >= 0).click();
+      await s(150);
+      const box = document.querySelector('.log-form');
+      const dt = box.querySelector('input[type="datetime-local"]');
+      dt.value = '2026-12-09T21:30';
+      dt.dispatchEvent(new Event('input', { bubbles: true }));
+      const sel = box.querySelectorAll('select')[0];
+      sel.value = 'memo';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      const ta = box.querySelector('textarea');
+      ta.value = '备忘录置顶之后排序没有反应';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      await s(60);
+      Array.from(box.querySelectorAll('button')).find(b => b.textContent.trim() === '添加记录').click();
+      await s(250);
+      const order = KB.issues().map(x => x.at);
+      const older = Array.from(document.querySelectorAll('.log-item')).find(el => el.textContent.indexOf('备忘录置顶') >= 0);
+      Array.from(document.querySelectorAll('.log-item')).find(el => el.textContent.indexOf('周视图') >= 0)
+        .querySelector('.ops button').click();
+      await s(200);
+      const segs = Array.from(document.querySelectorAll('.log-bar .seg button'));
+      segs.find(b => b.textContent.indexOf('待修复') >= 0).click();
+      await s(180);
+      const openView = document.getElementById('viewRoot').innerText;
+      segs.find(b => b.textContent.indexOf('已修复') >= 0).click();
+      await s(180);
+      const fixedView = document.getElementById('viewRoot').innerText;
+      return {
+        n: KB.S.data.issues.length, order,
+        olderText: older ? older.querySelector('.tm').textContent.trim() : '',
+        openHasOnly: openView.indexOf('备忘录置顶') >= 0 && openView.indexOf('8 点以上') < 0,
+        fixedHasOnly: fixedView.indexOf('8 点以上') >= 0 && fixedView.indexOf('备忘录置顶') < 0,
+        statuses: KB.S.data.issues.map(x => x.status).sort()
+      };`);
+    assert.strictEqual(r.n, 2);
+    assert.strictEqual(r.order[0].slice(0, 10) > r.order[1].slice(0, 10), true, '应按时间倒序：' + JSON.stringify(r.order));
+    assert.strictEqual(r.olderText, '2026-12-09 21:30', '应记住手填的具体时间，实际 ' + r.olderText);
+    assert.deepStrictEqual(r.statuses, ['fixed', 'open']);
+    assert.strictEqual(r.openHasOnly, true, '待修复筛选应只剩未修复的那条');
+    assert.strictEqual(r.fixedHasOnly, true, '已修复筛选应只剩修复的那条');
+  });
+
+  await check('修改日志：编辑内容、删除需二次确认', async () => {
+    const r = await run(`
+      KB.go('log');
+      await s(250);
+      const segAll = Array.from(document.querySelectorAll('.log-bar .seg button')).find(b => b.textContent.indexOf('全部') >= 0);
+      if (segAll) segAll.click();
+      await s(180);
+      const findItem = (kw) => Array.from(document.querySelectorAll('.log-item')).find(el => el.textContent.indexOf(kw) >= 0);
+      findItem('周视图').querySelectorAll('.ops button')[1].click();
+      await s(180);
+      const ta = document.querySelector('.log-form textarea');
+      ta.value = '周视图 8 点以上显示不全（已确认是滚动条导致）';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      await s(60);
+      Array.from(document.querySelectorAll('.log-form button')).find(b => b.textContent.trim() === '保存修改').click();
+      await s(220);
+      const edited = (KB.S.data.issues.find(x => x.text.indexOf('滚动条') >= 0) || {}).text;
+      findItem('备忘录置顶').querySelectorAll('.ops button')[2].click();
+      await s(220);
+      const maskShown = !!document.querySelector('.mask');
+      Array.from(document.querySelectorAll('.modal-f button')).find(b => b.textContent.trim() === '取消').click();
+      await s(180);
+      const afterCancel = KB.S.data.issues.length;
+      findItem('备忘录置顶').querySelectorAll('.ops button')[2].click();
+      await s(220);
+      Array.from(document.querySelectorAll('.modal-f button')).find(b => b.textContent.trim() === '删除').click();
+      await s(260);
+      return { edited, maskShown, afterCancel, finalN: KB.S.data.issues.length };`);
+    assert.ok(r.edited && r.edited.indexOf('已确认是滚动条') >= 0, '编辑后内容应更新');
+    assert.strictEqual(r.maskShown, true, '删除应先弹确认框');
+    assert.strictEqual(r.afterCancel, 2, '取消后不应删除');
+    assert.strictEqual(r.finalN, 1, '确认后应删除');
+  });
   /* ---------- M6 首页联动 ---------- */
   await check('首页：统计与最近备忘、学科同步显示', async () => {
     const r = await run(`
@@ -535,12 +671,14 @@ async function main() {
         subjects: KB.S.data.subjects.length,
         tasks: KB.S.data.tasks.length,
         grades: KB.S.data.grades.length,
+        issues: KB.S.data.issues.length,
         route: KB.S.route,
         title: document.title
       };`);
     assert.strictEqual(r.subjects, 2, '重载后学科应保留');
     assert.ok(r.tasks >= 3, '重载后事项应保留');
     assert.strictEqual(r.grades, 1);
+    assert.strictEqual(r.issues, 1, '重载后修改日志应保留');
     assert.strictEqual(r.title, '课业本');
   });
 

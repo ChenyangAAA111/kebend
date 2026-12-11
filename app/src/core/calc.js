@@ -80,7 +80,8 @@
       grades: (data.grades || []).length,
       subjectNotes: (data.subjectNotes || []).length,
       chapters: (data.chapters || []).length,
-      memos: (data.memos || []).length
+      memos: (data.memos || []).length,
+      issues: (data.issues || []).length
     };
   }
 

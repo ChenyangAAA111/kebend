@@ -21,8 +21,7 @@
           homework: this.kb.S.data.homework.length,
           grades: this.kb.S.data.grades.length,
           memos: this.kb.S.data.memos.length,
-          notes: this.kb.S.data.subjectNotes.length
-        };
+          notes: this.kb.S.data.subjectNotes.length,          issues: (this.kb.S.data.issues || []).length        };
       },
       lastSaved: function () {
         var t = this.kb.S.lastSavedAt;
@@ -68,7 +67,7 @@
       clearModule: async function (key, label) {
         var map = {
           tasks: '计划表中的全部事项', subjects: '全部学科及作业 / 成绩 / 笔记 / 章节',
-          homework: '全部作业', grades: '全部成绩', memos: '全部备忘录', notes: '全部学科笔记'
+          homework: '全部作业', grades: '全部成绩', memos: '全部备忘录', notes: '全部学科笔记', issues: '全部修改日志'
         };
         var ok = await this.kb.confirm({ title: '清空' + label, text: map[key] + '将被清空，且会先自动备份一次。', okText: '清空', danger: true });
         if (!ok) return;
@@ -141,7 +140,7 @@
         </div>
         <div class="setrow">
           <div class="lab"><div class="t">当前记录</div>
-            <div class="d">{{ counts.subjects }} 门学科 · {{ counts.tasks }} 条事项 · {{ counts.homework }} 条作业 · {{ counts.grades }} 条成绩 · {{ counts.memos }} 条备忘 · {{ counts.notes }} 条笔记</div>
+            <div class="d">{{ counts.subjects }} 门学科 · {{ counts.tasks }} 条事项 · {{ counts.homework }} 条作业 · {{ counts.grades }} 条成绩 · {{ counts.memos }} 条备忘 · {{ counts.notes }} 条笔记 · {{ counts.issues }} 条日志</div>
           </div>
           <div class="row gap-2">
             <button class="btn btn-sm" @click="saveNow">立即保存</button>
@@ -173,6 +172,7 @@
             <button class="btn btn-sm" @click="clearModule('notes','笔记')">清空笔记</button>
             <button class="btn btn-sm" @click="clearModule('memos','备忘录')">清空备忘</button>
             <button class="btn btn-sm" @click="clearModule('subjects','学科')">清空学科</button>
+            <button class="btn btn-sm" @click="clearModule('issues','日志')">清空日志</button>
           </div>
         </div>
         <div class="setrow col">
@@ -197,7 +197,7 @@
         </div>
         <div class="setrow col">
           <div class="lab"><div class="t">快捷键</div>
-            <div class="d">Ctrl+1 首页 · Ctrl+2 计划表 · Ctrl+3 学习 · Ctrl+4 备忘录 · Ctrl+5 设置 · Ctrl+N 新建事项 · Ctrl+K 搜索 · Ctrl+S 保存 · Esc 关闭弹层</div>
+            <div class="d">Ctrl+1 首页 · Ctrl+2 计划表 · Ctrl+3 学习 · Ctrl+4 备忘录 · Ctrl+5 修改日志 · Ctrl+6 设置 · Ctrl+N 新建事项 · Ctrl+K 搜索 · Ctrl+S 保存 · Esc 关闭弹层</div>
           </div>
         </div>
       </div>

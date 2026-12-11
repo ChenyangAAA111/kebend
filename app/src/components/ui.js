@@ -84,6 +84,10 @@
         this.close();
         this.kb.go('study');
         this.kb.S.subjectForm = { open: true, id: null };
+      },
+      newIssue: function () {
+        this.close();
+        this.kb.go('log', { new: 1 });
       }
     },
     template: `
@@ -100,6 +104,9 @@
               </button>
               <button class="btn btn-block" style="justify-content:flex-start;padding:12px 14px" @click="newSubject">
                 <b style="margin-right:8px">学科</b><span class="muted small">建一门课，才有作业与成绩</span>
+              </button>
+              <button class="btn btn-block" style="justify-content:flex-start;padding:12px 14px" @click="newIssue">
+                <b style="margin-right:8px">修改日志</b><span class="muted small">记下一个 bug 或想改的地方</span>
               </button>
             </div>
           </div>

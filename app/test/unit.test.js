@@ -137,19 +137,39 @@ test('calc: 进度在无章节时为 null，有章节四舍五入', () => {
 
 test('calc: counts 统计各模块条数', () => {
   const c = C.counts({ subjects: [1], tasks: [1, 2], homework: [], grades: [1], subjectNotes: [1, 2, 3], chapters: [], memos: [1] });
-  assert.deepStrictEqual(c, { subjects: 1, tasks: 2, homework: 0, grades: 1, subjectNotes: 3, chapters: 0, memos: 1 });
+  assert.deepStrictEqual(c, { subjects: 1, tasks: 2, homework: 0, grades: 1, subjectNotes: 3, chapters: 0, memos: 1, issues: 0 });
+  assert.strictEqual(C.counts({ issues: [1, 2] }).issues, 2);
 });
 
 /* ================= 数据层 ================= */
 test('data-layer: emptyData 结构完整、类型一致', () => {
   const d = store.emptyData();
   assert.strictEqual(d.schemaVersion, 1);
-  ['subjects', 'tasks', 'homework', 'grades', 'subjectNotes', 'chapters', 'memos'].forEach(k => {
+  ['subjects', 'tasks', 'homework', 'grades', 'subjectNotes', 'chapters', 'memos', 'issues'].forEach(k => {
     assert.ok(Array.isArray(d[k]), k + ' 应为数组');
   });
   assert.strictEqual(d.settings.timeFormat, '24');
   assert.strictEqual(d.settings.weekStart, 1);
   assert.ok(Array.isArray(d.settings.categories));
+});
+
+test('data-layer: 旧数据文件缺 issues 字段时补空数组，已有记录原样保留', () => {
+  const legacy = {
+    schemaVersion: 1, subjects: [], tasks: [], homework: [], grades: [],
+    subjectNotes: [], chapters: [], memos: []
+  };
+  const v1 = store.validateData(legacy);
+  assert.strictEqual(v1.ok, true, '旧文件应仍可导入');
+  assert.ok(Array.isArray(v1.data.issues), 'issues 应补成数组');
+  assert.strictEqual(v1.data.issues.length, 0);
+
+  const withLogs = Object.assign({}, legacy, {
+    issues: [{ id: 'g1', at: '2026-12-11 22:50', module: 'planner', text: '周视图时间轴不全', status: 'fixed', fixNote: '改成 0-24 点' }]
+  });
+  const v2 = store.validateData(withLogs);
+  assert.strictEqual(v2.ok, true);
+  assert.strictEqual(v2.data.issues.length, 1);
+  assert.strictEqual(v2.data.issues[0].status, 'fixed');
 });
 
 test('data-layer: 写读往返一致，且不留下 .tmp', async () => {

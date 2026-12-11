@@ -38,6 +38,7 @@ function emptyData() {
     subjectNotes: [],
     chapters: [],
     memos: [],
+    issues: [],
     settings: {
       theme: 'system',
       weekStart: 1,
@@ -84,6 +85,7 @@ function validateData(obj) {
   if (!Array.isArray(merged.settings.categories) || !merged.settings.categories.length) {
     merged.settings.categories = base.settings.categories;
   }
+  if (!Array.isArray(merged.issues)) merged.issues = [];
   merged.schemaVersion = SCHEMA_VERSION;
   return { ok: true, data: merged };
 }

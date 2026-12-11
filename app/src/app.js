@@ -6,7 +6,8 @@
     { id: 'planner', no: '02', name: '计划表' },
     { id: 'study', no: '03', name: '学习' },
     { id: 'memo', no: '04', name: '备忘录' },
-    { id: 'settings', no: '05', name: '数据与设置' }
+    { id: 'log', no: '05', name: '修改日志' },
+    { id: 'settings', no: '06', name: '数据与设置' }
   ];
 
   var app = Vue.createApp({
@@ -42,6 +43,7 @@
           kb.undoneTodayCount() || null,
           kb.S.data.subjects.length || null,
           kb.S.data.memos.length || null,
+          kb.issueStats().open || null,
           null
         ];
         return MODS.map(function (m, i) {
@@ -79,7 +81,7 @@
       var self = this;
       window.addEventListener('keydown', function (e) {
         var mod = e.ctrlKey || e.metaKey;
-        if (mod && e.key >= '1' && e.key <= '5') {
+        if (mod && e.key >= '1' && e.key <= '6') {
           e.preventDefault();
           self.kb.go(MODS[parseInt(e.key, 10) - 1].id);
           return;

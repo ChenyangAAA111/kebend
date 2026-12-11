@@ -423,6 +423,50 @@ async function main() {
     assert.ok(r.memo.indexOf('还没有备忘录') >= 0, '备忘录空状态');
   });
 
+  await check('K01 修改日志：新建后落盘、重载仍在，清空日志只影响自己', async () => {
+    const first = await run(`
+      KB.go('log');
+      await s(250);
+      KB.addIssue({ at: '2026-12-11 22:50', module: 'planner', text: '周视图 8 点以上时间轴显示不全', status: 'open' });
+      KB.addIssue({ at: '2026-12-11 23:05', module: 'planner', text: '表头与时间表没对齐', status: 'fixed', fixNote: '补偿滚动条宽度' });
+      await s(300);
+      await KB.flush();
+      await s(200);
+      const txt = document.getElementById('viewRoot').innerText;
+      return {
+        n: KB.S.data.issues.length,
+        stats: Array.from(document.querySelectorAll('.log-stat .n')).map(e => e.textContent.trim()),
+        hasKey: txt.indexOf('2026-12-11 22:50') >= 0,
+        hasFix: txt.indexOf('补偿滚动条宽度') >= 0
+      };`);
+    assert.strictEqual(first.n, 2);
+    assert.deepStrictEqual(first.stats, ['2', '1', '1']);
+    assert.strictEqual(first.hasKey, true, '列表应显示具体日期时间');
+    assert.strictEqual(first.hasFix, true, '应显示修复说明');
+
+    const disk = JSON.parse(fs.readFileSync(path.join(dataDir, 'kebend.json'), 'utf8'));
+    assert.strictEqual(disk.issues.length, 2, '应写入数据文件');
+    assert.strictEqual(disk.issues[1].status, 'fixed');
+
+    win.reload();
+    await waitReady();
+    await sleep(500);
+    const after = await run(`
+      KB.go('log');
+      await s(250);
+      return { n: KB.S.data.issues.length, stats: Array.from(document.querySelectorAll('.log-stat .n')).map(e => e.textContent.trim()) };`);
+    assert.strictEqual(after.n, 2, '重载后日志应保留');
+    assert.deepStrictEqual(after.stats, ['2', '1', '1']);
+
+    const cleared = await run(`
+      KB.addMemo({ title: '留一条备忘', content: 'x' });
+      await s(120);
+      await KB.clearModule('issues');
+      await s(300);
+      return { issues: KB.S.data.issues.length, memos: KB.S.data.memos.length };`);
+    assert.strictEqual(cleared.issues, 0, '清空日志应清掉日志');
+    assert.strictEqual(cleared.memos, 1, '清空日志不应动备忘录');
+  });
   await check('J01 项目根目录有快捷方式，且指向存在的程序', async () => {
     const root = path.join(__dirname, '..', '..');
     const lnk = path.join(root, '启动课业本.lnk');

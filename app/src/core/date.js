@@ -86,12 +86,18 @@
 
   function diffDays(a, b) { return Math.round((toUTC(a) - toUTC(b)) / DAY); }
 
+  // 本地时间戳 'YYYY-MM-DD HH:mm'
+  function nowStamp(d) {
+    var x = d || new Date();
+    return x.getFullYear() + '-' + pad2(x.getMonth() + 1) + '-' + pad2(x.getDate()) + ' ' + pad2(x.getHours()) + ':' + pad2(x.getMinutes());
+  }
+
   return {
     pad2: pad2, toUTC: toUTC, fromUTC: fromUTC, todayStr: todayStr,
     addDays: addDays, weekday: weekday, weekdayCN: weekdayCN,
     weekStartOf: weekStartOf, weekDays: weekDays, monthGrid: monthGrid,
     formatCN: formatCN, monthLabel: monthLabel, minutes: minutes, hhmm: hhmm,
     addMinutes: addMinutes, timeLabel: timeLabel, diffDays: diffDays,
-    monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, CN: CN
+    monthOf: monthOf, yearOf: yearOf, dayOf: dayOf, CN: CN, nowStamp: nowStamp
   };
 });

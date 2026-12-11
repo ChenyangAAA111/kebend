@@ -70,6 +70,7 @@
         <study-view v-if="route === 'study' && !params.subjectId"></study-view>
         <study-detail v-if="route === 'study' && params.subjectId"></study-detail>
         <memo-view v-if="route === 'memo'"></memo-view>
+        <log-view v-if="route === 'log'"></log-view>
         <settings-view v-if="route === 'settings'"></settings-view>
       </div>
     </main>
@@ -94,6 +95,7 @@
 <script src="views/planner.js"></script>
 <script src="views/study.js"></script>
 <script src="views/memo.js"></script>
+<script src="views/log.js"></script>
 <script src="views/settings.js"></script>
 <script src="app.js"></script>
 </body>

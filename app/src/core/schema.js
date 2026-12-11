@@ -12,6 +12,7 @@
       subjectNotes: [],
       chapters: [],
       memos: [],
+      issues: [],
       settings: {
         theme: 'system',
         weekStart: 1,

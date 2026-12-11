@@ -458,6 +458,45 @@
     touch();
   }
 
+  /* ---------------- 修改日志（记录自己提出的问题与改动） ---------------- */
+  function issues() {
+    return (S.data.issues || []).slice().sort(function (a, b) {
+      return String(b.at || '').localeCompare(String(a.at || ''));
+    });
+  }
+  function addIssue(patch) {
+    var it = Object.assign({
+      id: KbId.new('g'), at: D.nowStamp(), module: 'home', text: '',
+      status: 'open', fixNote: '', createdAt: nowISO(), updatedAt: nowISO()
+    }, patch || {});
+    S.data.issues.push(it);
+    touch();
+    return it;
+  }
+  function updateIssue(id, patch) {
+    var it = S.data.issues.find(function (x) { return x.id === id; });
+    if (!it) return;
+    Object.assign(it, patch);
+    it.updatedAt = nowISO();
+    touch();
+  }
+  function removeIssue(id) {
+    S.data.issues = S.data.issues.filter(function (x) { return x.id !== id; });
+    touch();
+  }
+  function toggleIssue(id) {
+    var it = S.data.issues.find(function (x) { return x.id === id; });
+    if (!it) return;
+    it.status = it.status === 'fixed' ? 'open' : 'fixed';
+    it.updatedAt = nowISO();
+    touch();
+    return it;
+  }
+  function issueStats() {
+    var list = S.data.issues || [];
+    var open = list.filter(function (x) { return x.status !== 'fixed'; }).length;
+    return { total: list.length, open: open, fixed: list.length - open };
+  }
   /* ---------------- 设置 ---------------- */
   function setSetting(k, v) {
     S.data.settings[k] = v;
@@ -485,6 +524,16 @@
       groups.push({
         group: '备忘录', items: memos.map(function (m) {
           return { id: m.id, title: m.title, meta: (m.content || '').replace(/\s+/g, ' ').slice(0, 50), go: { route: 'memo', params: { memoId: m.id } } };
+        })
+      });
+    }
+    var logs = (S.data.issues || []).filter(function (i) {
+      return ((i.text || '') + ' ' + (i.fixNote || '')).toLowerCase().indexOf(q) >= 0;
+    }).slice(0, 6);
+    if (logs.length) {
+      groups.push({
+        group: '修改日志', items: logs.map(function (i) {
+          return { id: i.id, title: (i.text || '').slice(0, 40), meta: i.at + ' · ' + (i.status === 'fixed' ? '已修复' : '待修复'), go: { route: 'log', params: { issueId: i.id } } };
         })
       });
     }
@@ -576,6 +625,7 @@
     grades: function () { S.data.grades = []; },
     notes: function () { S.data.subjectNotes = []; },
     memos: function () { S.data.memos = []; },
+    issues: function () { S.data.issues = []; },
     subjects: function () {
       var ids = S.data.subjects.map(function (s) { return s.id; });
       S.data.subjects = [];
@@ -600,7 +650,7 @@
   async function clearAll() {
     if (window.kb.backupNow) await window.kb.backupNow('before-clear-all');
     S.data.subjects = []; S.data.tasks = []; S.data.homework = []; S.data.grades = [];
-    S.data.subjectNotes = []; S.data.chapters = []; S.data.memos = [];
+    S.data.subjectNotes = []; S.data.chapters = []; S.data.memos = []; S.data.issues = [];
     touch();
     await flush();
     toast('全部数据已清空', 'ok');
@@ -616,7 +666,8 @@
       S.warning = r.warning || '';
       applyTheme();
       var lv = (S.data.settings && S.data.settings.lastView) || 'home';
-      S.route = ['home', 'planner', 'study', 'memo', 'settings'].indexOf(lv) >= 0 ? lv : 'home';
+      S.route = ['home', 'planner', 'study', 'memo', 'log', 'settings'].indexOf(lv) >= 0 ? lv : 'home';
+      if (!Array.isArray(S.data.issues)) S.data.issues = [];
       S.ready = true;
       if (S.warning) toast(S.warning, 'error', 7000);
       if (window.matchMedia) {
@@ -692,6 +743,12 @@
     updateMemo: updateMemo,
     removeMemo: removeMemo,
     togglePin: togglePin,
+    issues: issues,
+    addIssue: addIssue,
+    updateIssue: updateIssue,
+    removeIssue: removeIssue,
+    toggleIssue: toggleIssue,
+    issueStats: issueStats,
     setSetting: setSetting,
     searchAll: searchAll,
     exportBackup: exportBackup,
