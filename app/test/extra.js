@@ -72,6 +72,8 @@ async function main() {
   await win.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
   await waitReady();
   await sleep(300);
+  // 启动通知由 e2e / 验收覆盖，这里先关闭以免挡住界面断言
+  await win.webContents.executeJavaScript('if (window.KB && KB.S.welcome.open) KB.closeWelcome(false)');
 
   /* ---------------- B04 ---------------- */
   await check('B04 点学科卡片进入该学科详情', async () => {

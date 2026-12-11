@@ -20,6 +20,7 @@
         showWeekStrip: true,
         gpaScheme: null,
         lastView: 'home',
+        noticeMutedOn: '',
         categories: [
           { id: 'personal', name: '个人', color: '#5AA9BE' },
           { id: 'exam', name: '考试', color: '#B4463C' }

@@ -81,6 +81,7 @@
   <search-panel v-if="search.open"></search-panel>
   <new-panel v-if="newPanel.open"></new-panel>
   <task-editor v-if="taskEditor.open"></task-editor>
+  <welcome-note v-if="kb.S.welcome.open"></welcome-note>
 </div>
 
 <script src="vendor/vue.global.prod.js"></script>
@@ -91,6 +92,7 @@
 <script src="core/schema.js"></script>
 <script src="store.js"></script>
 <script src="components/ui.js"></script>
+<script src="components/welcome.js"></script>
 <script src="views/home.js"></script>
 <script src="views/planner.js"></script>
 <script src="views/study.js"></script>

@@ -22,6 +22,7 @@
     search: { open: false, q: '' },
     newPanel: { open: false },
     taskEditor: { open: false, id: null, date: null, draft: null },
+    welcome: { open: false, mute: false },
     subjectForm: { open: false, id: null },
     memoPick: ''
   });
@@ -504,6 +505,14 @@
     touch();
   }
 
+  function closeWelcome(mute) {
+    S.welcome.open = false;
+    if (mute) {
+      S.data.settings.noticeMutedOn = D.todayStr();
+      touch();
+    }
+  }
+
   /* ---------------- 搜索 ---------------- */
   function searchAll(q) {
     q = (q || '').trim().toLowerCase();
@@ -668,6 +677,8 @@
       var lv = (S.data.settings && S.data.settings.lastView) || 'home';
       S.route = ['home', 'planner', 'study', 'memo', 'log', 'settings'].indexOf(lv) >= 0 ? lv : 'home';
       if (!Array.isArray(S.data.issues)) S.data.issues = [];
+      var mutedOn = (S.data.settings && S.data.settings.noticeMutedOn) || '';
+      S.welcome.open = mutedOn !== D.todayStr();
       S.ready = true;
       if (S.warning) toast(S.warning, 'error', 7000);
       if (window.matchMedia) {
@@ -749,6 +760,7 @@
     removeIssue: removeIssue,
     toggleIssue: toggleIssue,
     issueStats: issueStats,
+    closeWelcome: closeWelcome,
     setSetting: setSetting,
     searchAll: searchAll,
     exportBackup: exportBackup,

@@ -309,3 +309,27 @@ test('打包数据保护：没有数据目录或没有快照时安全跳过', ()
   assert.deepStrictEqual(preserve.restore(empty, snap).skipped, true);
   assert.ok(fs.existsSync(empty) === false);
 });
+
+
+test('启动通知：默认不屏蔽，旧数据文件自动补字段，已有值保留', () => {
+  const empty = store.emptyData();
+  assert.strictEqual(empty.settings.noticeMutedOn, '');
+
+  const oldFile = store.emptyData();
+  delete oldFile.settings.noticeMutedOn;
+  oldFile.settings.theme = 'dark';
+  const old = store.validateData(oldFile);
+  assert.strictEqual(old.ok, true);
+  assert.strictEqual(old.data.settings.noticeMutedOn, '', '旧文件应补空字符串');
+  assert.strictEqual(old.data.settings.theme, 'dark', '原有设置不能被覆盖');
+
+  const keptFile = store.emptyData();
+  keptFile.settings.noticeMutedOn = '2026-12-11';
+  const kept = store.validateData(keptFile);
+  assert.strictEqual(kept.data.settings.noticeMutedOn, '2026-12-11', '已记录的日子应保留');
+
+  const badFile = store.emptyData();
+  badFile.settings.noticeMutedOn = 123;
+  const bad = store.validateData(badFile);
+  assert.strictEqual(bad.data.settings.noticeMutedOn, '', '非法类型应回退为空');
+});

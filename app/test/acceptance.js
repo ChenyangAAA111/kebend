@@ -78,6 +78,38 @@ async function main() {
   const bootMs = Date.now() - t0;
   await sleep(300);
 
+  await check('L01 启动通知：内容齐全，勾选后当天不再弹出并落盘', async () => {
+    const r = await run(`
+      const m = document.querySelector('.welcome-modal');
+      const txt = m ? m.textContent.replace(/\\s+/g, ' ') : '';
+      return { open: !!m, txt: txt, members: document.querySelectorAll('.wn-list li').length };`);
+    assert.strictEqual(r.open, true, '启动时应弹出通知');
+    assert.ok(r.txt.indexOf('欢迎使用「课业本」') >= 0, '标题应正确');
+    assert.ok(r.txt.indexOf('人工智能通识') >= 0, '应含课程');
+    assert.ok(r.txt.indexOf('电自255') >= 0, '应含班级');
+    assert.ok(r.txt.indexOf('V1.0（课程作业版）') >= 0, '应含版本');
+    assert.ok(r.txt.indexOf('蒋晨阳') >= 0 && r.txt.indexOf('2025050185') >= 0, '应含成员与学号');
+    assert.strictEqual(r.members, 4, '应有 4 位成员');
+
+    await run(`
+      document.querySelector('.wn-mute input').click();
+      await s(60);
+      document.querySelector('.wn-foot .btn-primary').click();
+      await s(200);
+      await KB.flush();
+      await s(150);`);
+
+    const today = await run('return KbDate.todayStr();');
+    const disk = JSON.parse(fs.readFileSync(path.join(dataDir, 'kebend.json'), 'utf8'));
+    assert.strictEqual(disk.settings.noticeMutedOn, today, '应把「今天不弹」写入数据文件');
+
+    win.reload();
+    await waitReady();
+    await sleep(400);
+    const open = await run("return !!document.querySelector('.welcome-modal');");
+    assert.strictEqual(open, false, '当天重开不应再弹出');
+  });
+
   /* ---------- A 启动与框架 ---------- */
   await check('A01 启动到可用 < 3 秒，落在首页，无报错弹窗', async () => {
     assert.ok(bootMs < 3000, '启动耗时 ' + bootMs + 'ms');
@@ -156,14 +188,15 @@ async function main() {
     const r = await run(`
       KB.go('home');
       await s(250);
-      const target = KbDate.addDays(KbDate.todayStr(), 2);
+      const ws = KB.S.data.settings.weekStart === 0 ? 0 : 1;
+      const target = KbDate.addDays(KbDate.weekStartOf(KbDate.todayStr(), ws), 2);
       const cell = document.querySelector('.ws-day[data-date="' + target + '"]');
       cell.click();
       await s(250);
-      return { route: KB.S.route, param: KB.S.params.date, target, dayTitle: document.querySelector('.daypanel-h .d').textContent.trim() };`);
+      return { route: KB.S.route, param: KB.S.params.date, target, expect: KbDate.formatCN(target), dayTitle: document.querySelector('.daypanel-h .d').textContent.trim() };`);
     assert.strictEqual(r.route, 'planner');
     assert.strictEqual(r.param, r.target);
-    assert.strictEqual(r.dayTitle, (await run(`return KbDate.formatCN(KbDate.addDays(KbDate.todayStr(), 2));`)));
+    assert.strictEqual(r.dayTitle, r.expect, '日期标题应与所点那天一致');
   });
 
   /* ---------- C 计划表 ---------- */

@@ -46,6 +46,7 @@ function emptyData() {
       showWeekStrip: true,
       gpaScheme: null,
       lastView: 'home',
+      noticeMutedOn: '',
       categories: [
         { id: 'personal', name: '个人', color: '#5AA9BE' },
         { id: 'exam', name: '考试', color: '#E0554C' }
@@ -86,6 +87,7 @@ function validateData(obj) {
     merged.settings.categories = base.settings.categories;
   }
   if (!Array.isArray(merged.issues)) merged.issues = [];
+  if (typeof merged.settings.noticeMutedOn !== 'string') merged.settings.noticeMutedOn = '';
   merged.schemaVersion = SCHEMA_VERSION;
   return { ok: true, data: merged };
 }

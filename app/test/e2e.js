@@ -86,6 +86,83 @@ async function main() {
   await waitReady();
   await sleep(300);
 
+  /* ---------- M0 启动通知（欢迎卡片） ---------- */
+  async function reloadWin() {
+    win.reload();
+    await waitReady();
+    await sleep(250);
+  }
+
+  await check('启动通知：首次打开自动弹出，含课程、班级、成员与版本', async () => {
+    const r = await run(`
+      const m = document.querySelector('.welcome-modal');
+      const txt = m ? m.textContent.replace(/\\s+/g, ' ') : '';
+      return {
+        open: !!m,
+        title: m ? m.querySelector('.wn-title').textContent.trim() : '',
+        course: txt.indexOf('人工智能通识') >= 0,
+        klass: txt.indexOf('电自255') >= 0,
+        members: Array.from(document.querySelectorAll('.wn-list li')).map(e => e.textContent.replace(/\\s+/g, ' ').trim()),
+        ver: txt.indexOf('V1.0（课程作业版）') >= 0,
+        muteLabel: !!document.querySelector('.wn-mute'),
+        appName: txt.indexOf('课业本') >= 0
+      };`);
+    assert.strictEqual(r.open, true, '首次启动应弹出通知');
+    assert.strictEqual(r.title, '欢迎使用「课业本」');
+    assert.strictEqual(r.appName, true);
+    assert.strictEqual(r.course, true, '应显示课程');
+    assert.strictEqual(r.klass, true, '应显示班级');
+    assert.strictEqual(r.ver, true, '应显示版本');
+    assert.strictEqual(r.members.length, 4, '应有 4 位小组成员');
+    const all = r.members.join(' | ').replace(/\s+/g, '');
+    assert.ok(all.indexOf('蒋晨阳2025050185ai调试与开发') >= 0, '成员信息应完整：' + r.members.join(' | '));
+    assert.ok(all.indexOf('熊森皓2025050189资料整理') >= 0);
+    assert.strictEqual(r.muteLabel, true, '应有「今日之内不再弹出」选项');
+  });
+
+  await check('启动通知：点 × 关闭后，本次不再出现', async () => {
+    const r = await run(`
+      document.querySelector('.wn-x').click();
+      await s(150);
+      return { open: !!document.querySelector('.welcome-modal'), muted: KB.S.data.settings.noticeMutedOn };`);
+    assert.strictEqual(r.open, false, '关闭后应消失');
+    assert.strictEqual(r.muted, '', '未勾选时不应记住');
+  });
+
+  await check('启动通知：未勾选时下次启动仍会弹出', async () => {
+    await reloadWin();
+    const open = await run("return !!document.querySelector('.welcome-modal');");
+    assert.strictEqual(open, true, '同一天未勾选，重开应再次弹出');
+  });
+
+  await check('启动通知：勾选「今日之内不再弹出」，关闭后当天重开不再出现', async () => {
+    const r = await run(`
+      document.querySelector('.wn-mute input').click();
+      await s(80);
+      document.querySelector('.wn-foot .btn-primary').click();
+      await s(300);
+      return { open: !!document.querySelector('.welcome-modal'), muted: KB.S.data.settings.noticeMutedOn, today: KbDate.todayStr() };`);
+    assert.strictEqual(r.open, false, '点「开始使用」后应关闭');
+    assert.strictEqual(r.muted, r.today, '应记住今天');
+    await run('await KB.flush(); await s(100);');
+    await reloadWin();
+    const open = await run("return !!document.querySelector('.welcome-modal');");
+    assert.strictEqual(open, false, '当天重开不应再弹出');
+  });
+
+  await check('启动通知：换一天后再次启动会重新弹出', async () => {
+    await run(`KB.setSetting('noticeMutedOn', KbDate.addDays(KbDate.todayStr(), -1)); await s(100); await KB.flush();`);
+    await reloadWin();
+    const open = await run("return !!document.querySelector('.welcome-modal');");
+    assert.strictEqual(open, true, '昨天勾选过，今天应重新弹出');
+    await run(`
+      document.querySelector('.wn-x').click();
+      await s(120);
+      KB.setSetting('noticeMutedOn', KbDate.todayStr());
+      await KB.flush();
+      await s(120);`);
+  });
+
   /* ---------- M1 外壳 ---------- */
   await check('外壳：侧栏 6 个模块与品牌', async () => {
     const r = await run(`
