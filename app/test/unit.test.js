@@ -12,6 +12,7 @@ const path = require('path');
 const D = require('../src/core/date');
 const C = require('../src/core/calc');
 const store = require('../data-layer');
+const preserve = require('../scripts/preserve-data');
 
 function tmpDir(tag) {
   const d = path.join(os.tmpdir(), 'kebend-test-' + tag + '-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8));
@@ -276,4 +277,35 @@ test('data-layer: backupCopy 生成带标记的备份文件', async () => {
   const p = await store.backupCopy('before-import');
   assert.ok(p && fs.existsSync(p));
   assert.ok(path.basename(p).indexOf('-before-import-') > 0);
+});
+
+test('打包数据保护：先备份、目录被重建后能原样还原', () => {
+  const dataDir = tmpDir('preserve-data');
+  fs.mkdirSync(path.join(dataDir, 'backups'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'kebend.json'), '{"schemaVersion":1,"subjects":[{"id":"s1"}]}', 'utf8');
+  fs.writeFileSync(path.join(dataDir, 'backups', 'kebend-20261211.json'), '{"old":true}', 'utf8');
+
+  const snap = path.join(tmpDir('preserve-snap'), 'snap');
+  const b = preserve.backup(dataDir, snap);
+  assert.strictEqual(b.ok, true);
+  assert.strictEqual(b.files, 2);
+
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'kebend.json'), '{"schemaVersion":1,"subjects":[]}', 'utf8');
+
+  const r = preserve.restore(dataDir, snap);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.files, 2);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'kebend.json'), 'utf8')).subjects.length, 1);
+  assert.ok(fs.existsSync(path.join(dataDir, 'backups', 'kebend-20261211.json')));
+  assert.ok(!fs.existsSync(snap), '还原后临时快照应删除');
+});
+
+test('打包数据保护：没有数据目录或没有快照时安全跳过', () => {
+  const empty = path.join(tmpDir('preserve-none'), 'data');
+  const snap = path.join(tmpDir('preserve-none-snap'), 'snap');
+  assert.deepStrictEqual(preserve.backup(empty, snap).skipped, true);
+  assert.deepStrictEqual(preserve.restore(empty, snap).skipped, true);
+  assert.ok(fs.existsSync(empty) === false);
 });

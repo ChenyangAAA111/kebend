@@ -15,6 +15,7 @@ data/
 *.tmp
 *.log
 *.bak
+app/.data-preserve/
 
 # ---------- 系统与编辑器 ----------
 Thumbs.db

@@ -11,7 +11,9 @@
     "test:ui": "electron test/e2e.js",
     "test:acc": "electron test/acceptance.js",
     "test:all": "npm test && npm run test:ui && npm run test:acc",
-    "dist": "electron-builder --win dir --config build/builder.yml"
+    "predist": "node scripts/preserve-data.js backup",
+    "dist": "electron-builder --win dir --config build/builder.yml",
+    "postdist": "node scripts/preserve-data.js restore"
   },
   "devDependencies": {
     "electron": "^45.7.0",
