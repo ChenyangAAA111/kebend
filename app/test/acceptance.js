@@ -503,13 +503,13 @@ async function main() {
     assert.strictEqual(cleared.issues, 0, '清空日志应清掉日志');
     assert.strictEqual(cleared.memos, 1, '清空日志不应动备忘录');
   });
-  await check('J01 项目根目录有快捷方式，且指向存在的程序', async () => {
+  await check('J01 项目根目录有快捷方式，指向存在的程序且图标可用', async () => {
     const root = path.join(__dirname, '..', '..');
     const lnk = path.join(root, '启动课业本.lnk');
     assert.ok(fs.existsSync(lnk), '根目录应存在 启动课业本.lnk');
     const { execFileSync } = require('child_process');
     const tmp = path.join(os.tmpdir(), 'lnk-target-' + Date.now() + '.txt');
-    const psScript = '$s=(New-Object -ComObject WScript.Shell).CreateShortcut(' + JSON.stringify(lnk) + '); Set-Content -LiteralPath ' + JSON.stringify(tmp) + ' -Value @($s.TargetPath, $s.WorkingDirectory) -Encoding UTF8';
+    const psScript = '$s=(New-Object -ComObject WScript.Shell).CreateShortcut(' + JSON.stringify(lnk) + '); Set-Content -LiteralPath ' + JSON.stringify(tmp) + ' -Value @($s.TargetPath, $s.WorkingDirectory, $s.IconLocation) -Encoding UTF8';
     execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', psScript]);
     const target = fs.readFileSync(tmp, 'utf8').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
     fs.unlinkSync(tmp);
@@ -517,6 +517,26 @@ async function main() {
     assert.ok(fs.existsSync(target[0]), '快捷方式目标应真实存在：' + target[0]);
     assert.strictEqual(path.basename(target[0]), '课业本.exe', '目标应为课业本.exe，实际 ' + target[0]);
     assert.strictEqual(fs.existsSync(path.join(target[1], 'resources', 'app.asar')), true, '工作目录应为程序目录');
+
+    const iconLoc = (target[2] || '').trim();
+    assert.ok(iconLoc.length > 0, '快捷方式应设置图标位置');
+    const iconPath = iconLoc.replace(/,\s*-?\d+$/, '');
+    assert.ok(fs.existsSync(iconPath), '快捷方式图标文件应存在：' + iconPath);
+    const ico = fs.readFileSync(iconPath);
+    assert.strictEqual(ico.readUInt16LE(0), 0, 'ICO 保留字段应为 0');
+    assert.strictEqual(ico.readUInt16LE(2), 1, 'ICO 类型应为图标');
+    const n = ico.readUInt16LE(4);
+    assert.ok(n >= 6, 'ICO 应包含多种尺寸，实际 ' + n + ' 个');
+    let has256 = false;
+    const sizes = [];
+    for (let i = 0; i < n; i++) {
+      const w = ico[6 + i * 16];
+      const px = w === 0 ? 256 : w;
+      sizes.push(px);
+      if (px === 256) has256 = true;
+    }
+    assert.ok(has256, 'ICO 应包含 256×256 尺寸，实际：' + sizes.join('/'));
+    assert.ok(ico.length > 5000, 'ICO 文件不应过小，实际 ' + ico.length + ' 字节');
   });
   await check('全程无页面 JS 报错与 Vue 警告', async () => {
     assert.deepStrictEqual(consoleErrors, []);
