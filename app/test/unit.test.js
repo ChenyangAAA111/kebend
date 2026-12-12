@@ -14,6 +14,7 @@ const C = require('../src/core/calc');
 const store = require('../data-layer');
 const preserve = require('../scripts/preserve-data');
 const exportIssues = require('../scripts/export-issues');
+const verifyZip = require('../scripts/verify-zip');
 
 function tmpDir(tag) {
   const d = path.join(os.tmpdir(), 'kebend-test-' + tag + '-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8));
@@ -401,4 +402,20 @@ test('启动通知：默认不屏蔽，旧数据文件自动补字段，已有�
   badFile.settings.noticeMutedOn = 123;
   const bad = store.validateData(badFile);
   assert.strictEqual(bad.data.settings.noticeMutedOn, '', '非法类型应回退为空');
+});
+
+test('zip 校验器：CRC32 标准向量与损坏文件识别', () => {
+  assert.strictEqual(verifyZip.crc32(Buffer.from('123456789')), 0xcbf43926);
+  assert.strictEqual(verifyZip.crc32(Buffer.alloc(0)), 0);
+
+  const missing = verifyZip.validateZip(path.join(os.tmpdir(), 'kb-no-such-' + Date.now() + '.zip'));
+  assert.strictEqual(missing.ok, false);
+  assert.ok(missing.errors[0].indexOf('读取文件失败') >= 0);
+
+  const junk = path.join(os.tmpdir(), 'kb-junk-' + Date.now() + '.zip');
+  fs.writeFileSync(junk, Buffer.from('not a zip file at all'.repeat(20)));
+  const bad = verifyZip.validateZip(junk);
+  assert.strictEqual(bad.ok, false);
+  assert.ok(bad.errors.length > 0);
+  fs.rmSync(junk, { force: true });
 });

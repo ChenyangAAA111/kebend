@@ -13,6 +13,7 @@ const os = require('os');
 const assert = require('assert');
 const store = require('../data-layer');
 const { registerIpc } = require('../ipc');
+const verifyZip = require('../scripts/verify-zip');
 
 const dataDir = path.join(os.tmpdir(), 'kebend-extra-' + Date.now());
 const consoleErrors = [];
@@ -406,6 +407,17 @@ async function main() {
     assert.ok(r.tPlanner < 1000, '计划表切换 ' + Math.round(r.tPlanner) + 'ms');
     assert.ok(r.tMemo < 1000, '备忘录切换 ' + Math.round(r.tMemo) + 'ms');
     assert.ok(r.tHome < 1000, '首页切换 ' + Math.round(r.tHome) + 'ms');
+  });
+
+  /* ---------------- 交付包完整性 ---------------- */
+  await check('交付包 zip 结构完整：可逐条解压、CRC 全部正确', async () => {
+    const root = path.join(__dirname, '..', '..');
+    const zips = fs.readdirSync(root).filter((f) => /^课业本-交付包-.*\.zip$/.test(f));
+    assert.ok(zips.length > 0, '项目根目录应存在交付包 zip');
+    const latest = zips.sort().pop();
+    const r = verifyZip.validateZip(path.join(root, latest));
+    assert.strictEqual(r.ok, true, r.errors.join('; '));
+    assert.ok(r.entries >= 80, '条目数应包含程序与文档，实际 ' + r.entries);
   });
 
   /* ---------------- 收尾 ---------------- */
