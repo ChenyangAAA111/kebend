@@ -13,7 +13,8 @@
     "test:all": "npm test && npm run test:ui && npm run test:acc",
     "predist": "node scripts/preserve-data.js backup",
     "dist": "electron-builder --win dir --config build/builder.yml",
-    "postdist": "node scripts/preserve-data.js restore"
+    "postdist": "node scripts/preserve-data.js restore",
+    "launcher": "node scripts/build-launcher.js"
   },
   "devDependencies": {
     "electron": "^45.7.0",

@@ -538,6 +538,17 @@ async function main() {
     assert.ok(has256, 'ICO 应包含 256×256 尺寸，实际：' + sizes.join('/'));
     assert.ok(ico.length > 5000, 'ICO 文件不应过小，实际 ' + ico.length + ' 字节');
   });
+  await check('J02 项目根有便携启动器 启动课业本.exe，能定位到程序本体', async () => {
+    const root = path.join(__dirname, '..', '..');
+    const launcher = path.join(root, '启动课业本.exe');
+    assert.ok(fs.existsSync(launcher), '项目根应存在 启动课业本.exe');
+    const buf = fs.readFileSync(launcher);
+    assert.strictEqual(buf.slice(0, 2).toString('ascii'), 'MZ', '启动器应为 Windows 可执行文件');
+    assert.ok(buf.length > 8000 && buf.length < 200 * 1024, '启动器应为轻量外壳，实际 ' + buf.length + ' 字节');
+    const target = path.join(root, 'dist', 'win-unpacked', '课业本.exe');
+    assert.ok(fs.existsSync(target), '启动器指向的程序本体应存在：' + target);
+  });
+
   await check('全程无页面 JS 报错与 Vue 警告', async () => {
     assert.deepStrictEqual(consoleErrors, []);
   });
