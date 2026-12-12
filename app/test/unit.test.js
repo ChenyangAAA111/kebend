@@ -13,6 +13,7 @@ const D = require('../src/core/date');
 const C = require('../src/core/calc');
 const store = require('../data-layer');
 const preserve = require('../scripts/preserve-data');
+const exportIssues = require('../scripts/export-issues');
 
 function tmpDir(tag) {
   const d = path.join(os.tmpdir(), 'kebend-test-' + tag + '-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8));
@@ -330,6 +331,54 @@ test('打包数据保护：没有数据目录或没有快照时安全跳过', ()
   assert.ok(fs.existsSync(empty) === false);
 });
 
+
+test('交付包导出修改日志：Markdown 覆盖全部记录并统计状态', () => {
+  const data = {
+    issues: [
+      { at: '2026-12-11 22:39', module: 'settings', text: '快捷方式找不到 | 入口', status: 'fixed', fixNote: '已创建 lnk' },
+      { at: '2026-12-12 13:24', module: 'log', text: '第二行\n换行内容', status: 'open', fixNote: '' }
+    ]
+  };
+  const md = exportIssues.toMarkdown(data);
+  assert.ok(md.indexOf('# 课业本 · 修改日志') === 0, '应以标题开头');
+  assert.ok(md.indexOf('- 记录总数：2 条') >= 0, '应统计总数');
+  assert.ok(md.indexOf('- 已修复：1 条') >= 0, '应统计已修复');
+  assert.ok(md.indexOf('- 待修复：1 条') >= 0, '应统计待修复');
+  const rows = md.split('\n').filter((l) => l.indexOf('| 1 |') === 0 || l.indexOf('| 2 |') === 0);
+  assert.strictEqual(rows.length, 2, '两条记录各占一行');
+  assert.ok(md.indexOf('数据与设置') >= 0, '模块应翻译成中文');
+  assert.ok(md.indexOf('快捷方式找不到 \\| 入口') >= 0, '竖线应转义');
+  assert.ok(md.indexOf('第二行 换行内容') >= 0, '换行应压成空格');
+  assert.ok(exportIssues.toMarkdown({ issues: [] }).indexOf('（暂无记录）') >= 0, '空日志也应有说明');
+});
+
+test('交付包种子数据：只保留日志，个人学习数据全部清空', () => {
+  const src = {
+    subjects: [{ id: 's1', name: '高数' }],
+    tasks: [{ id: 't1' }],
+    homework: [{ id: 'h1' }],
+    grades: [{ id: 'g1' }],
+    subjectNotes: [{ id: 'n1' }],
+    chapters: [{ id: 'c1' }],
+    memos: [{ id: 'm1' }],
+    issues: [{ id: 'i1', text: 'x', status: 'fixed' }, { id: 'i2', text: 'y', status: 'open' }],
+    settings: { theme: 'dark', noticeMutedOn: '2026-12-12' }
+  };
+  const seed = exportIssues.seedFromData(src);
+  assert.strictEqual(seed.subjects.length, 0);
+  assert.strictEqual(seed.tasks.length, 0);
+  assert.strictEqual(seed.homework.length, 0);
+  assert.strictEqual(seed.grades.length, 0);
+  assert.strictEqual(seed.subjectNotes.length, 0);
+  assert.strictEqual(seed.chapters.length, 0);
+  assert.strictEqual(seed.memos.length, 0);
+  assert.strictEqual(seed.issues.length, 2, '日志应完整保留');
+  assert.strictEqual(seed.issues[0].id, 'i1');
+  assert.strictEqual(seed.settings.theme, 'system', '设置应回到默认值');
+  assert.strictEqual(seed.settings.noticeMutedOn, '', '不应带走当天免打扰状态');
+  assert.strictEqual(seed.settings.categories.length, 2, '应带默认分类');
+  assert.strictEqual(src.memos.length, 1, '不应修改原数据');
+});
 
 test('启动通知：默认不屏蔽，旧数据文件自动补字段，已有值保留', () => {
   const empty = store.emptyData();
