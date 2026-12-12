@@ -108,7 +108,8 @@ async function main() {
         college: txt.indexOf('人工智能与电气工程学院') >= 0,
         hasSub: !!document.querySelector('.wn-sub'),
         muteLabel: !!document.querySelector('.wn-mute'),
-        appName: txt.indexOf('课业本') >= 0
+        appName: txt.indexOf('课业本') >= 0,
+        order: [...document.querySelectorAll('.wn-meta dt')].map((el) => el.textContent.trim()).join('|')
       };`);
     assert.strictEqual(r.open, true, '首次启动应弹出通知');
     assert.strictEqual(r.title, '欢迎使用「课业本」');
@@ -119,6 +120,7 @@ async function main() {
     assert.strictEqual(r.school, true, '应显示学校');
     assert.strictEqual(r.college, true, '应显示学院');
     assert.strictEqual(r.hasSub, false, '标题下方不应再有介绍小字');
+    assert.strictEqual(r.order, '应用名称|学校|学院|课程|班级|当前版本', '信息顺序应为应用名称、学校、学院、课程、班级、版本');
     assert.strictEqual(r.members.length, 4, '应有 4 位小组成员');
     const all = r.members.join(' | ').replace(/\s+/g, '');
     assert.ok(all.indexOf('蒋晨阳2025050185ai调试与开发') >= 0, '成员信息应完整：' + r.members.join(' | '));

@@ -3,6 +3,7 @@
  * 打包前后保护「程序旁的数据目录」。
  * electron-builder 每次打包都会重建 dist\win-unpacked，会把 data\kebend.json 一起删掉。
  * 打包前把 data 目录整份复制到 .data-preserve，打包后再复制回去。
+ * 若上一次打包中途失败（快照还在、data 已被清空），下次备份前会自动用快照还原。
  *
  * 用法：node scripts/preserve-data.js backup|restore [dataDir] [snapshotDir]
  */
@@ -34,10 +35,16 @@ function countFiles(dir) {
 }
 
 function backup(dataDir = DEFAULT_DATA, snapshotDir = DEFAULT_SNAPSHOT) {
+  // 上次打包中途失败时，目录已被清空但 postdist 没机会还原：先把残留快照救回来
+  let recovered = 0;
+  if (!fs.existsSync(dataDir) && fs.existsSync(snapshotDir)) {
+    copyDir(snapshotDir, dataDir);
+    recovered = countFiles(dataDir);
+  }
   if (!fs.existsSync(dataDir)) return { ok: true, skipped: true, reason: 'no-data' };
   fs.rmSync(snapshotDir, { recursive: true, force: true });
   copyDir(dataDir, snapshotDir);
-  return { ok: true, files: countFiles(snapshotDir), snapshotDir };
+  return { ok: true, files: countFiles(snapshotDir), snapshotDir, recovered };
 }
 
 function restore(dataDir = DEFAULT_DATA, snapshotDir = DEFAULT_SNAPSHOT) {

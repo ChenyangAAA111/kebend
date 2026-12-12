@@ -302,6 +302,26 @@ test('打包数据保护：先备份、目录被重建后能原样还原', () =>
   assert.ok(!fs.existsSync(snap), '还原后临时快照应删除');
 });
 
+test('打包数据保护：上次打包失败留下快照时，下次备份前自动还原数据', () => {
+  const base = tmpDir('preserve-recover');
+  const dataDir = path.join(base, 'data');
+  const snap = path.join(base, 'snap');
+
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'kebend.json'), '{"schemaVersion":1,"issues":[{"id":"i1"},{"id":"i2"}]}', 'utf8');
+  preserve.backup(dataDir, snap);
+
+  // 模拟打包失败：目录被 electron-builder 清空，postdist 未执行
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  assert.strictEqual(fs.existsSync(dataDir), false);
+
+  const b = preserve.backup(dataDir, snap);
+  assert.strictEqual(b.ok, true);
+  assert.strictEqual(b.recovered, 1, '应从残留快照还原 1 个文件');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'kebend.json'), 'utf8')).issues.length, 2);
+  assert.strictEqual(b.files, 1);
+});
+
 test('打包数据保护：没有数据目录或没有快照时安全跳过', () => {
   const empty = path.join(tmpDir('preserve-none'), 'data');
   const snap = path.join(tmpDir('preserve-none-snap'), 'snap');
