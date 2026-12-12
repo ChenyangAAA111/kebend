@@ -104,6 +104,9 @@ async function main() {
         klass: txt.indexOf('电自255') >= 0,
         members: Array.from(document.querySelectorAll('.wn-list li')).map(e => e.textContent.replace(/\\s+/g, ' ').trim()),
         ver: txt.indexOf('V1.0（课程作业版）') >= 0,
+        school: txt.indexOf('贵州理工学院') >= 0,
+        college: txt.indexOf('人工智能与电气工程学院') >= 0,
+        hasSub: !!document.querySelector('.wn-sub'),
         muteLabel: !!document.querySelector('.wn-mute'),
         appName: txt.indexOf('课业本') >= 0
       };`);
@@ -113,6 +116,9 @@ async function main() {
     assert.strictEqual(r.course, true, '应显示课程');
     assert.strictEqual(r.klass, true, '应显示班级');
     assert.strictEqual(r.ver, true, '应显示版本');
+    assert.strictEqual(r.school, true, '应显示学校');
+    assert.strictEqual(r.college, true, '应显示学院');
+    assert.strictEqual(r.hasSub, false, '标题下方不应再有介绍小字');
     assert.strictEqual(r.members.length, 4, '应有 4 位小组成员');
     const all = r.members.join(' | ').replace(/\s+/g, '');
     assert.ok(all.indexOf('蒋晨阳2025050185ai调试与开发') >= 0, '成员信息应完整：' + r.members.join(' | '));

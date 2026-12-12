@@ -42,7 +42,6 @@
           <div class="wn-head">
             <div class="wn-eyebrow">课程作业 · {{ today }}</div>
             <h2 class="wn-title" id="wnTitle">欢迎使用「课业本」</h2>
-            <p class="wn-sub">一个只在本机运行的学习计划本：五个日常模块加一份修改日志，数据都存在你自己的电脑里。</p>
           </div>
           <div class="wn-body">
             <div class="wn-sec-h">项目与小组信息</div>
@@ -50,6 +49,8 @@
               <div><dt>应用名称</dt><dd>课业本</dd></div>
               <div><dt>课程</dt><dd>人工智能通识</dd></div>
               <div><dt>班级</dt><dd>电自255</dd></div>
+              <div><dt>学校</dt><dd>贵州理工学院</dd></div>
+              <div><dt>学院</dt><dd>人工智能与电气工程学院</dd></div>
               <div><dt>当前版本</dt><dd>V1.0（课程作业版）</dd></div>
             </dl>
             <div class="wn-team">

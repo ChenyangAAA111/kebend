@@ -88,6 +88,9 @@ async function main() {
     assert.ok(r.txt.indexOf('人工智能通识') >= 0, '应含课程');
     assert.ok(r.txt.indexOf('电自255') >= 0, '应含班级');
     assert.ok(r.txt.indexOf('V1.0（课程作业版）') >= 0, '应含版本');
+    assert.ok(r.txt.indexOf('贵州理工学院') >= 0, '应含学校');
+    assert.ok(r.txt.indexOf('人工智能与电气工程学院') >= 0, '应含学院');
+    assert.ok(r.txt.indexOf('只在本机运行') < 0, '不应再有介绍小字');
     assert.ok(r.txt.indexOf('蒋晨阳') >= 0 && r.txt.indexOf('2025050185') >= 0, '应含成员与学号');
     assert.strictEqual(r.members, 4, '应有 4 位成员');
 
